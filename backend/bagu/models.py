@@ -59,6 +59,7 @@ class Settings(BaseModel):
     intervals: list[int] = Field(
         default_factory=lambda: [1, 2, 4, 7, 15, 30], min_length=6, max_length=6
     )
+    asr_mode: Literal["auto", "cpu"] = "auto"
     model: str = Field("qwen4:35b-a3b-nvfp4", max_length=120)
     timeout: int = Field(60, ge=1, le=300)
     threshold: float = Field(0.7, gt=0, le=1)

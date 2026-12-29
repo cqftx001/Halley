@@ -58,7 +58,7 @@ def create_app(path=None):
     app.include_router(diagnostics.router(path))
     app.include_router(interview.router(path))
     app.include_router(report.router(path))
-    app.include_router(asr.router(path.parent))
+    app.include_router(asr.router(path))
     from . import practice
 
     app.include_router(practice.router(path))

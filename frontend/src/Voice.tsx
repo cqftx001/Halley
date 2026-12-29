@@ -23,6 +23,7 @@ export type Transcript = {
   text: string;
   duration_ms: number;
   audio_ms: number;
+  asr_route: "auto" | "cpu" | "cpu_fallback";
 };
 
 export function Voice({

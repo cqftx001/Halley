@@ -16,6 +16,7 @@ export type Settings = {
   common: number;
   main: number;
   intervals: number[];
+  asr_mode: "auto" | "cpu";
   model: string;
   timeout: number;
   threshold: number;

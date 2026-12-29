@@ -13,6 +13,12 @@ def main():
     parser = argparse.ArgumentParser(
         description="本地转写测试，可按 30、60、90 秒顺序传入录音。"
     )
+    parser.add_argument(
+        "--mode",
+        choices=["auto", "cpu"],
+        default="auto",
+        help="默认 GPU 优先并自动回退。cpu 强制仅 CPU。",
+    )
     parser.add_argument("clips", nargs="+", type=Path)
     parser.add_argument(
         "--show-text",
@@ -25,12 +31,12 @@ def main():
         parser.error(reason)
     success = True
     for n, path in enumerate(args.clips, 1):
-        row = {"number": n, "model": asr.model_path(DATA).name}
+        row = {"number": n, "mode": args.mode, "model": asr.model_path(DATA).name}
         start = monotonic()
         try:
             with path.open("rb") as f:
                 data = f.read(asr.MAX_BYTES + 1)
-            result = asr.transcribe_clip(DATA, data)
+            result = asr.transcribe_clip(DATA, data, args.mode)
             text = result.pop("text")
             row.update(result, characters=len(text))
             if args.show_text:

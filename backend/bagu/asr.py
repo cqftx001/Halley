@@ -11,6 +11,9 @@ from threading import Lock
 
 from fastapi import APIRouter, UploadFile
 
+from .db import connect
+from .models import settings
+
 MAX_BYTES = 16 * 1024 * 1024
 MAX_SECONDS = 120
 lock = Lock()
@@ -91,13 +94,11 @@ def convert(audio, wav):
         return round(frames / 16)
 
 
-def recognize(base, wav):
-    prefix = wav.parent / "answer"
+def recognize(base, wav, mode="auto"):
+    # Separate outputs prevent a failed GPU process from leaking a partial transcript.
     vad = base / "models" / "ggml-silero-v5.1.2.bin"
-    # 此机器的 Metal 分配实测失败，默认使用 CPU，避免抢占本地判分模型的 GPU。
     args = [
         binary("whisper-cli"),
-        "-ng",
         "-l",
         "zh",
         "-m",
@@ -106,35 +107,51 @@ def recognize(base, wav):
         str(wav),
         "-nt",
         "-otxt",
-        "-of",
-        str(prefix),
     ]
     if vad.is_file():
         args.extend(["--vad", "-vm", str(vad)])
-    run(args, 180)
-    output = prefix.with_suffix(".txt")
-    text = output.read_text(encoding="utf8").strip() if output.is_file() else ""
+
+    def attempt(cpu):
+        prefix = wav.parent / ("answer-cpu" if cpu else "answer-auto")
+        run([*args, "-of", str(prefix), *(["-ng"] if cpu else [])], 180)
+        try:
+            return prefix.with_suffix(".txt").read_text(encoding="utf8").strip()
+        except (OSError, UnicodeError) as exc:
+            raise ValueError("未能读取本地转写结果。") from exc
+
+    route = mode
+    if mode == "cpu":
+        text = attempt(True)
+    else:
+        try:
+            text = attempt(False)
+        except ValueError:
+            route = "cpu_fallback"
+            text = attempt(True)
+    # A successful silent recording is not a device failure.
     if not text:
         raise ValueError("未识别到语音，请重试或继续打字。")
-    return text
+    return text, route
 
 
-def transcribe_clip(base, data):
+def transcribe_clip(base, data, mode="auto"):
     if not data or len(data) > MAX_BYTES:
         raise ValueError("录音为空或超过 16 MB。")
     start = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="halley-asr-") as tmp:
         wav = Path(tmp) / "clip.wav"
         audio_ms = convert(data, wav)
-        text = recognize(base, wav)
+        text, route = recognize(base, wav, mode)
         return {
             "text": text,
+            "asr_route": route,
             "audio_ms": audio_ms,
             "duration_ms": round((time.monotonic() - start) * 1000),
         }
 
 
-def router(base):
+def router(path):
+    base = path.parent
     api = APIRouter(prefix="/api")
 
     @api.get("/asr")
@@ -150,7 +167,9 @@ def router(base):
         if not lock.acquire(blocking=False):
             raise ValueError("正在转写另一段录音，稍后再试。")
         try:
-            return transcribe_clip(base, audio.file.read(MAX_BYTES + 1))
+            with connect(path) as db:
+                mode = settings(db).asr_mode
+            return transcribe_clip(base, audio.file.read(MAX_BYTES + 1), mode)
         finally:
             lock.release()
 

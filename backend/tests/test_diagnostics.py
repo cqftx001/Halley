@@ -118,9 +118,9 @@ def test_asr_cli_summary_and_cleanup(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(asr, "available", lambda base: "")
     files = []
 
-    def fake(base, wav):
+    def fake(base, wav, mode):
         files.append(wav)
-        return "个人录音"
+        return "个人录音", mode
 
     monkeypatch.setattr(asr, "recognize", fake)
     clip = tmp_path / "private.wav"
