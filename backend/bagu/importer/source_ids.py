@@ -46,6 +46,9 @@ def ids(line, project, warnings=None, card_id=""):
         separator = None
         tokens = re.split(r"([/～~])", span)
         if not any(resolve(token.strip(), None) for token in tokens[::2]):
+            # A note link can accompany the IDs in a source line.
+            if re.fullmatch(r"[^\n`]+?\.md(?:#[^\s]+)?", span.strip(), re.IGNORECASE):
+                continue
             warn(span or "``")
             continue
         for token in tokens:
