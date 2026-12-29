@@ -1,3 +1,4 @@
+import { Diagnostics } from "./Diagnostics";
 import { WeakTopics } from "./Stats";
 import { useState } from "react";
 import { api, labels, tiers, type Props, type Settings } from "./api";
@@ -459,6 +460,7 @@ export function Preferences({ config, notify, reload }: Props) {
           </button>
         </div>
       </section>
+      <Diagnostics config={config} draft={v} />
     </form>
   );
 }

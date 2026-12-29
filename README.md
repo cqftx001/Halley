@@ -38,13 +38,17 @@ uv run bagu
 
 拉取失败时旧副本和题库保留，当前预览失效，仍可用已导入的题练习。预览成功后取消只取消入库，不撤回题源缓存更新。点「确认写入」不再联网，重启服务、变更题源设置或修改预览内容后需重新预览。
 
+## 本机模型实测
+
+在「偏好设置」保存判分设置后，点击「测试 5 道样题」，可查看耗时、格式重试及判分是否符合预期。语音测试支持 30、60、90 秒三组口述，实测摘要不含录音和转写原文。无需导入题库，测试不会改变打卡、复习排期或面试记录。命令行复测和当前验证范围见 [本机实测说明](docs/spike.md)。
+
 ## 存储与测试
 
 默认数据库位于 data/bagu.db。偏好设置中「备份数据库」会使用 SQLite 在线备份，目标为 data/backups。HALLEY_DATA 可指定隔离的数据目录。测试使用临时目录。
 
 ```sh
 uv run pytest -q
-uv run ruff check backend
+uv run ruff check backend scripts
 npm --prefix frontend test
 npm --prefix frontend run build
 ```

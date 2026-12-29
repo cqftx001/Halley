@@ -88,6 +88,7 @@ def convert(audio, wav):
             raise ValueError("录音过长，请分段输入。")
         if frames < 4000 or not any(f.readframes(frames)):
             raise ValueError("没有听到声音，请靠近麦克风后重试。")
+        return round(frames / 16)
 
 
 def recognize(base, wav):
@@ -118,6 +119,21 @@ def recognize(base, wav):
     return text
 
 
+def transcribe_clip(base, data):
+    if not data or len(data) > MAX_BYTES:
+        raise ValueError("录音为空或超过 16 MB。")
+    start = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="halley-asr-") as tmp:
+        wav = Path(tmp) / "clip.wav"
+        audio_ms = convert(data, wav)
+        text = recognize(base, wav)
+        return {
+            "text": text,
+            "audio_ms": audio_ms,
+            "duration_ms": round((time.monotonic() - start) * 1000),
+        }
+
+
 def router(base):
     api = APIRouter(prefix="/api")
 
@@ -134,18 +150,7 @@ def router(base):
         if not lock.acquire(blocking=False):
             raise ValueError("正在转写另一段录音，稍后再试。")
         try:
-            start = time.monotonic()
-            data = audio.file.read(MAX_BYTES + 1)
-            if not data or len(data) > MAX_BYTES:
-                raise ValueError("录音为空或超过 16 MB。")
-            with tempfile.TemporaryDirectory(prefix="halley-asr-") as tmp:
-                wav = Path(tmp) / "clip.wav"
-                convert(data, wav)
-                text = recognize(base, wav)
-                return {
-                    "text": text,
-                    "duration_ms": round((time.monotonic() - start) * 1000),
-                }
+            return transcribe_clip(base, audio.file.read(MAX_BYTES + 1))
         finally:
             lock.release()
 
