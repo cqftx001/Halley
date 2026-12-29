@@ -633,3 +633,88 @@ textarea {
 .checklist > button {
   margin-top: 8px;
 }
+.stat-line {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.stat-line > div:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stat-line small {
+  display: block;
+}
+.stat-line strong {
+  color: var(--dark);
+}
+.keys {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.keys i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 50%;
+}
+.lv0 {
+  background: #becac6;
+}
+.lv1 {
+  background: #ecc47a;
+}
+.lv2 {
+  background: #76bc99;
+}
+.lv3 {
+  background: var(--green);
+}
+.stack {
+  display: flex;
+  overflow: hidden;
+  height: 10px;
+  border-radius: 8px;
+  background: var(--line);
+  margin-top: 9px;
+}
+.activity {
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  height: 150px;
+  margin: 18px 0 8px;
+  gap: 2px;
+}
+.activity button {
+  padding: 0 8%;
+  display: flex;
+  align-items: flex-end;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+}
+.activity button[aria-pressed="true"] {
+  background: var(--tint);
+  outline: 1px solid var(--dark);
+}
+.activity span {
+  width: 100%;
+  min-height: 3px;
+  border-radius: 4px;
+  display: flex;
+  align-items: flex-end;
+  background: #e9915d;
+  overflow: hidden;
+}
+.activity span.idle {
+  background: var(--line);
+}
+.activity i {
+  width: 100%;
+  background: var(--green);
+}

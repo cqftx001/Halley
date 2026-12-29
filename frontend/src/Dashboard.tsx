@@ -1,3 +1,4 @@
+import { WeakTopics } from "./Stats";
 import { useState } from "react";
 import { api, labels, tiers, type Props, type Settings } from "./api";
 import { calendar, nextTier, type Today } from "./study";
@@ -87,7 +88,7 @@ export function Home({
   config,
   notify,
   reload,
-}: Props & { today: Today; begin: (kind: string) => void }) {
+}: Props & { today: Today; begin: (kind: string, ids?: number[]) => void }) {
   const empty = !cards.length,
     finished = t.started && t.total === t.answered,
     next = nextTier(cards, config);
@@ -190,6 +191,9 @@ export function Home({
           </div>
         ))}
       </section>
+      {!empty && (
+        <WeakTopics home groups={t.weak} start={(ids) => begin("drill", ids)} />
+      )}
       <section>
         <div className="between">
           <h2>复习日历</h2>
