@@ -6,7 +6,7 @@ from fastapi import APIRouter
 from .bank import questions
 from .db import connect
 from .interview import load, save, view
-from .models import settings
+from .models import can_practice, settings
 from .paper import category
 from .scheduler import day
 
@@ -124,7 +124,7 @@ def review(db, s):
         live = questions(db, settings(db), item["uid"])
         if (
             not live
-            or live[0]["paused"]
+            or not can_practice(live[0])
             or item["version"] != live[0]["version"]
             or live[0]["reps"] != r.get("reps")
         ):

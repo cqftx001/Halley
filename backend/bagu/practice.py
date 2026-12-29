@@ -9,7 +9,7 @@ from . import points, stats
 from .bank import questions
 from .db import connect, dump
 from .grading import grade
-from .models import settings
+from .models import can_practice, settings
 from .scheduler import advance, daily, day
 
 
@@ -69,7 +69,7 @@ def current(db, sid):
             (
                 q
                 for q in questions(db, settings(db), row["uid"])
-                if q["uid"] == row["uid"] and not q["paused"]
+                if q["uid"] == row["uid"] and can_practice(q)
             ),
             None,
         )
@@ -101,7 +101,7 @@ def choose_mcq(db, uid):
 def begin(db, body):
     today = day()
     cfg = settings(db)
-    pool = {q["uid"]: q for q in questions(db, cfg) if not q["paused"]}
+    pool = {q["uid"]: q for q in questions(db, cfg) if can_practice(q)}
     if body.kind == "daily":
         existing = db.execute(
             "select id from session where day=? and kind='daily'", (today,)
@@ -323,7 +323,7 @@ def router(path):
                     sum(
                         1
                         for q in cards
-                        if not q["paused"]
+                        if can_practice(q)
                         and q["mcqs"]
                         and not q["reps"]
                         and q["tier"] == "extended"

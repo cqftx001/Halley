@@ -9,7 +9,7 @@ from .bank import questions
 from .db import connect, dump
 from .decision import choose
 from .grading import grade
-from .models import settings
+from .models import can_practice, settings
 from .paper import Options, build
 from .scheduler import advance, day
 
@@ -127,7 +127,11 @@ def verify(db, s, reply):
         if uid is None or uid in active:
             continue
         live = questions(db, settings(db), uid)
-        if not live or live[0]["paused"] or live[0]["version"] != item["version"]:
+        if (
+            not live
+            or not can_practice(live[0])
+            or live[0]["version"] != item["version"]
+        ):
             raise ValueError("题目已变更或停用，请结束本场面试")
         active[uid] = live[0]
     return active.get(q["uid"], {})

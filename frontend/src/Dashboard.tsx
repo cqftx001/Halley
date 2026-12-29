@@ -2,7 +2,7 @@ import { Diagnostics } from "./Diagnostics";
 import { WeakTopics } from "./Stats";
 import { useState } from "react";
 import { api, labels, tiers, type Props, type Settings } from "./api";
-import { calendar, nextTier, type Today } from "./study";
+import { calendar, canPractice, nextTier, type Today } from "./study";
 export function Orbit() {
   return (
     <svg className="orbit" viewBox="0 0 400 280" aria-hidden="true">
@@ -94,7 +94,7 @@ export function Home({
     finished = t.started && t.total === t.answered,
     next = nextTier(cards, config);
   const active = cards.filter(
-    (q) => !q.paused && (!q.project || config.projects),
+    (q) => canPractice(q) && (!q.project || config.projects),
   );
   async function extend() {
     try {

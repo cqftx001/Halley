@@ -88,6 +88,10 @@ def settings(db):
     return Settings.model_validate_json(row[0]) if row else Settings()
 
 
+def can_practice(card):
+    return not card["paused"] and not card.get("reference", False)
+
+
 def tier(card, cfg):
     if card["freq"] >= cfg.core or (
         card["hook"]

@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .models import Tier
+from .models import Tier, can_practice
 
 
 class Options(BaseModel):
@@ -42,7 +42,9 @@ def weight(q, opts):
 
 
 def intro(q):
-    return q["project"] and any(r.get("id") == "ML-BYTE-P01" for r in q["refs"])
+    return q["project"] and any(
+        r.get("id") in {"ML-BYTE-P01", "TX-P01", "BD-P01"} for r in q["refs"]
+    )
 
 
 def snapshot(q):
@@ -88,7 +90,7 @@ def build(cards, opts, today, last_seen, *, rng=None):
     groups = defaultdict(list)
     for q in sorted(cards, key=lambda x: (-x["freq"], x["id"])):
         if (
-            q["paused"]
+            not can_practice(q)
             or q["tier"] not in opts.tiers
             or last_seen.get(q["uid"], "") > cutoff
         ):
@@ -130,7 +132,7 @@ def build(cards, opts, today, last_seen, *, rng=None):
     chosen += draw(projects, project_count - len(chosen))
     notices = []
     if chosen:
-        notices.append("项目题依据字节项目追问模式与简历考点选取。")
+        notices.append("项目题依据字节、腾讯、百度的项目追问模式与简历考点选取。")
     if len(chosen) < project_count:
         notices.append("项目题不足，优先用八股题补足。")
     regular = draw(candidates[False], target - len(chosen))

@@ -55,6 +55,7 @@ class Card(BaseModel):
     hook: bool = False
     planned: bool = False
     paused: bool = False
+    reference: bool = Field(default=False, exclude_if=lambda v: not v)
     warning: str = ""
     refs: list[dict] = Field(default_factory=list)
 
@@ -168,7 +169,12 @@ def parse_note(text, category, points, *, project=False, sections=None):
                     follow_ups=follow,
                     source=source,
                     project=project,
-                    hook="简历钩子" in source,
+                    hook=bool(
+                        re.search(
+                            r"简历(?:钩子|第\s*[0-9一二三四五六七八九十]+\s*条)", source
+                        )
+                    ),
+                    reference=project and no == "0" and "口径" in topic,
                     planned="计划中" in name,
                     warning=warning,
                     paused=paused,

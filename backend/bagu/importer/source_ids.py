@@ -5,7 +5,9 @@ import re
 # Keep the numeric suffix as text until expansion so Q009 and P01 retain their width.
 FULL = re.compile(r"([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-)([A-Z]*)([0-9]{1,12})")
 SHORT = re.compile(r"([A-Z]*)([0-9]{1,12})")
-PROJECT = re.compile(r"(?<![A-Za-z0-9_-])(?:ML-BYTE-)?(P[0-9]{2})(?![A-Za-z0-9_-])")
+PROJECT = re.compile(
+    r"(?<![A-Za-z0-9_-])((?:(?:ML-BYTE|TX|BD)-)?P[0-9]{2,})(?![A-Za-z0-9_-])"
+)
 
 
 def ids(line, project, warnings=None, card_id=""):
@@ -21,7 +23,7 @@ def ids(line, project, warnings=None, card_id=""):
         if match := SHORT.fullmatch(value):
             if previous and previous[1] == match[1]:
                 return previous[0], match[1], match[2]
-            if project and re.fullmatch(r"P[0-9]{2}", value):
+            if project and re.fullmatch(r"P[0-9]{2,}", value):
                 return "ML-BYTE-", "P", match[2]
         return None
 
@@ -37,7 +39,7 @@ def ids(line, project, warnings=None, card_id=""):
         if i % 2 == 0:
             if project:
                 for short in PROJECT.findall(span):
-                    found["ML-BYTE-" + short] = None
+                    found["ML-BYTE-" + short if short.startswith("P") else short] = None
             continue
         if i == len(parts) - 1:
             warn("`" + span)

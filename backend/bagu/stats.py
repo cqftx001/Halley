@@ -3,7 +3,7 @@
 from collections import defaultdict
 from datetime import date, timedelta
 
-from .models import TIERS
+from .models import TIERS, can_practice
 
 
 def summarize(db, cards, today):
@@ -13,7 +13,7 @@ def summarize(db, cards, today):
         stamp = (end - timedelta(days=offset)).isoformat()
         days[stamp] = {"day": stamp, "total": 0, "passed": 0}
 
-    pool = {q["uid"]: q for q in cards if not q["paused"]}
+    pool = {q["uid"]: q for q in cards if can_practice(q)}
     levels = {tier: [0] * 4 for tier in TIERS}
     categories = defaultdict(lambda: {"total": 0, "mastered": 0})
     topics = {}

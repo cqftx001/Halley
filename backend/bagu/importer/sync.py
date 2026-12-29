@@ -54,9 +54,9 @@ def parse(batch, warnings, sections=None):
         q.validate_payload()
         if not q.answer_short and not q.answer_detail:
             raise ValueError(q.id + " 缺少答案")
-        if not q.answer_short:
+        if not q.reference and not q.answer_short:
             warnings.append(q.id + " 缺少短答")
-        if not q.points:
+        if not q.reference and not q.points:
             warnings.append(q.id + " 缺少得分点，仅可自评或做选择题")
         if q.warning and q.warning not in warnings:
             warnings.append(q.warning)
@@ -129,6 +129,16 @@ def sync(db, batch, apply=False, *, sources=None):
                 row = matches[0]
                 if row["code"] != code:
                     warnings.append(f"题号变化 {row['code']} → {code}，请核对得分点")
+            elif (
+                row
+                and q["project"]
+                and scopes
+                and not q["paused"]
+                and json.loads(row["body"])["paused"]
+            ):
+                # Rewritten project notes may reuse an obsolete question's number.
+                # Archive the old UID with its attempts and start a fresh record.
+                row = None
             elif row:
                 raise ValueError(f"{code} 同号换题，请为新题使用独立题号")
         if row:
@@ -186,7 +196,8 @@ def sync(db, batch, apply=False, *, sources=None):
         """update turn set skipped=1 where sid in (select id from session where day=?)
         and id not in (select turn_id from attempt)
         and not exists (select 1 from question q where q.uid=turn.uid and q.active=1
-        and q.version=turn.version and not json_extract(q.body,'$.paused'))""",
+        and q.version=turn.version and not json_extract(q.body,'$.paused')
+        and not coalesce(json_extract(q.body,'$.reference'),0))""",
         (today,),
     )
     daily = db.execute(

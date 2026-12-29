@@ -2,7 +2,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from .models import TIERS
+from .models import TIERS, can_practice
 
 ZONE = ZoneInfo("America/Los_Angeles")
 
@@ -13,7 +13,7 @@ def day(now=None):
 
 
 def daily(cards, today, cfg):
-    pool = [q for q in cards if not q["paused"] and (cfg.projects or not q["project"])]
+    pool = [q for q in cards if can_practice(q) and (cfg.projects or not q["project"])]
     due = sorted(
         (q for q in pool if q["due"] and q["due"] <= today),
         key=lambda q: (TIERS.index(q["tier"]), q["due"], -q["freq"]),
