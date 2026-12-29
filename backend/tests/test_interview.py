@@ -150,3 +150,80 @@ def test_sync_during_grade(client, monkeypatch):
     assert r.status_code == 400 and "变更" in r.text
     assert not client.get("/api/questions").json()[0]["reps"]
     assert client.post(f"/api/mock/{s['sid']}/end").json()["finished"]
+
+
+def test_report_export(client, tmp_path):
+    seed(client, 2)
+    s = start(client)
+    url = f"/api/mock/{s['sid']}/"
+    assert client.get(url + "report").status_code == 400
+    s = post(client, s, rating="会").json()
+    s = post(client, s, rating="模糊").json()
+    assert s["finished"]
+    report = client.get(url + "report").json()["summary"]
+    assert report["categories"] == {"Demo": {"total": 2, "passed": 1}}
+    assert report["average"] is None and report["weak"] == ["缓存"]
+    assert report["decisions"] == {"rule": 2}
+    dest = tmp_path / "exports" / f"{s['day']}-综合-面试复盘第{s['sid']}场.md"
+    for _ in range(2):
+        assert client.post(url + "export").json()["file"] == str(dest)
+        assert client.post(url + "review").json()["scheduled"] == 1
+    assert client.get("/api/questions").json()[1]["lapses"] == 1
+    content = dest.read_text()
+    assert all(
+        v in content for v in ["示例回答", "✅", "🟡", "追问 1", "回答要点", s["day"]]
+    )
+    assert all(not ch.isascii() or not ch.isalpha() for ch in content)
+    dest.write_text("人工编辑")
+    assert client.post(url + "export").status_code == 400
+    assert dest.read_text() == "人工编辑"
+
+
+def test_old_report_cannot_overwrite_newer_progress(client):
+    seed(client, 1)
+    s = post(client, start(client), rating="不会").json()
+    t = client.post("/api/sessions", json={"kind": "drill", "ids": [1]}).json()
+    client.post(
+        "/api/attempts", json={"turn": t["turn"], "mode": "self", "answer": "会"}
+    ).raise_for_status()
+    before = client.get("/api/questions").json()
+    assert client.post(f"/api/mock/{s['sid']}/review").json()["skipped"] == 1
+    assert client.get("/api/questions").json() == before
+
+
+def test_full_interview(client, monkeypatch):
+    monkeypatch.setattr(interview, "grade", fake_grade)
+    add(client, cards(8))
+    s = start(client)
+    for i in range(7):
+        assert s["index"] == i
+        s = post(client, s).json()
+    assert s["finished"]
+    stats = client.get(f"/api/mock/{s['sid']}/report").json()["summary"]
+    assert stats["average"] == 1 and stats["passed"] == stats["graded"] == 7
+
+
+def test_inflight_answer_counts_but_cannot_extend_time(client, monkeypatch):
+    seed(client, 2)
+    monkeypatch.setattr(interview, "clock", lambda: 1000)
+    s = start(client)
+
+    def slow(q, answer, cfg):
+        monkeypatch.setattr(interview, "clock", lambda: 2805)
+        return fake_grade(q, answer, cfg)
+
+    monkeypatch.setattr(interview, "grade", slow)
+    final = post(client, s).json()
+    assert final["finished"] and final["elapsed"] == 1800
+    assert len(final["history"]) == 1 and final["history"][0]["result"]["passed"]
+    assert start(client)["current"]["id"] == "Demo-1.2"
+
+
+def test_local_export_only(client, tmp_path):
+    seed(client, 1)
+    s = post(client, start(client), rating="会").json()
+    other = tmp_path / "题源"
+    other.mkdir()
+    (tmp_path / "exports").symlink_to(other, target_is_directory=True)
+    assert client.post(f"/api/mock/{s['sid']}/export").status_code == 400
+    assert not list(other.iterdir())

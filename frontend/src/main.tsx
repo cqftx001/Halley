@@ -1,3 +1,4 @@
+import { Mock } from "./Mock";
 import { Stats } from "./Stats";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,6 +17,7 @@ import "./style.css";
 const nav = [
   ["/", "今日复习", "M3 10 12 3l9 7v10H3z M9 20v-7h6v7"],
   ["/practice", "专项练习", "M4 8h16v13H4z M6 5h12M8 2h8 M9 14l2 2 5-5"],
+  ["/mock", "模拟面试", "M3 4h18v13H9l-6 4z M7 9h10 M7 13h6"],
   ["/stats", "学习统计", "M3 3v18h18M8 16v-4m5 4V5m5 11V9"],
   ["/bank", "我的题库", "M3 4h5v16H3z M8 4h5v16H8z M14 5l4-1 4 15-4 1z"],
   ["/import", "导入题库", "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"],
@@ -103,7 +105,7 @@ function App() {
           Halley
         </div>
         {nav.map(([url, title, d]) => (
-          <NavLink end key={url} to={url}>
+          <NavLink end={url !== "/mock"} key={url} to={url}>
             <svg
               width="20"
               height="20"
@@ -125,7 +127,11 @@ function App() {
       </nav>
       <main>
         <header className="between">
-          <h1>{nav.find((n) => n[0] === path)?.[1] || "卡片练习"}</h1>
+          <h1>
+            {nav.find(
+              (n) => n[0] === (path.startsWith("/mock/") ? "/mock" : path),
+            )?.[1] || "卡片练习"}
+          </h1>
           {data && (
             <span>
               {new Date(data.today.day + "T12:00:00").toLocaleDateString(
@@ -144,6 +150,8 @@ function App() {
           <p>正在连接本地题库…</p>
         ) : path === "/" ? (
           <Home {...props} begin={begin} />
+        ) : path === "/mock" || path.startsWith("/mock/") ? (
+          <Mock {...props} id={path.split("/")[2]} />
         ) : path === "/stats" ? (
           <Stats cards={props.cards} start={(ids) => begin("drill", ids)} />
         ) : path === "/settings" ? (

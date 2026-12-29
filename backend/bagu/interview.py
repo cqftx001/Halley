@@ -166,7 +166,7 @@ def record(db, s, q, live, reply, result, cfg):
             int(result["passed"]),
         ),
     )
-    return turn
+    return turn, update.get("reps", live["reps"])
 
 
 def submit(path, sid, reply):
@@ -210,10 +210,10 @@ def submit(path, sid, reply):
         live = verify(db, s, reply)
         if live is None:
             return view(s)
-        turn = (
+        turn, reps = (
             record(db, s, q, live, reply, result, cfg)
             if result["passed"] is not None
-            else None
+            else (None, None)
         )
         if decision is None or clock() >= s["deadline"]:
             finish(s)
@@ -227,6 +227,7 @@ def submit(path, sid, reply):
             {
                 **reply.model_dump(),
                 "turn": turn,
+                "reps": reps,
                 "index": s["index"],
                 "depth": s["depth"],
                 "id": q["id"],
