@@ -24,9 +24,12 @@ def summary(s):
     weak = []
     scores = []
     decisions = Counter()
+    reasons = Counter()
     for r in history:
         result = r["result"]
         decisions[r["decision"]["by"]] += 1
+        if reason := r["decision"].get("fallback_reason"):
+            reasons[reason] += 1
         if result["passed"] is None:
             continue
         name = category(s["blocks"][r["index"]]["main"])
@@ -44,6 +47,8 @@ def summary(s):
         "graded": len(scores),
         "categories": categories,
         "decisions": decisions,
+        "fallback_count": reasons.total(),
+        "fallback_reasons": reasons,
         "weak": weak,
         "review": s.get("review"),
     }
@@ -58,6 +63,14 @@ def markdown(s):
         s["day"] + " · " + direction + " · " + opts["company"],
         "",
     ]
+
+    stats = summary(s)
+    counts = stats["decisions"]
+    lines.append(
+        f"模型决策 {counts['model']} 次，规则决策 {counts['rule']} 次，其中模型失败回退 {stats['fallback_count']} 次。"
+    )
+    lines.extend(f"- {why} {n} 次" for why, n in stats["fallback_reasons"].items())
+    lines.append("")
 
     def quote(value):
         # Keep answers as literal text, including any embedded Markdown or HTML.

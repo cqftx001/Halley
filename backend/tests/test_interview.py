@@ -65,6 +65,11 @@ def test_decision(target, depth, source, selected):
         httpx.MockTransport(respond),
     )
     assert (d["by"], d["question_id"]) == (source, selected)
+    assert d.get("fallback_reason") == {
+        "bad": "追问编号不在候选池",
+        "a": "追问编号已问过",
+        "timeout": "模型请求超时",
+    }.get(target)
 
 
 def fake_grade(q, answer, cfg):
@@ -164,6 +169,7 @@ def test_report_export(client, tmp_path):
     assert report["categories"] == {"Demo": {"total": 2, "passed": 1}}
     assert report["average"] is None and report["weak"] == ["缓存"]
     assert report["decisions"] == {"rule": 2}
+    assert report["fallback_count"] == 0
     dest = tmp_path / "exports" / f"{s['day']}-综合-面试复盘第{s['sid']}场.md"
     for _ in range(2):
         assert client.post(url + "export").json()["file"] == str(dest)
@@ -227,3 +233,70 @@ def test_local_export_only(client, tmp_path):
     (tmp_path / "exports").symlink_to(other, target_is_directory=True)
     assert client.post(f"/api/mock/{s['sid']}/export").status_code == 400
     assert not list(other.iterdir())
+
+
+@pytest.mark.parametrize("override,expected", [(None, 73), (25, 25)])
+def test_decision_think_prefix_and_timeout(override, expected):
+    def reply(req):
+        assert req.extensions["timeout"]["read"] == expected
+        content = '<think>第一行\n第二行</think>\n{"action":"next","reason":"已覆盖"}'
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": content}}]}
+        )
+
+    pool = [
+        {"id": "a", "title": "主问题", "freq": 3},
+        {"id": "b", "title": "追问", "freq": 2},
+    ]
+    cfg = Settings(timeout=73, decision_timeout=override)
+    d = choose(
+        pool[0],
+        pool[0],
+        "回答",
+        {"score": 1, "passed": True},
+        pool,
+        {"a"},
+        0,
+        cfg,
+        httpx.MockTransport(reply),
+    )
+    assert d["by"] == "model" and d["action"] == "next" and "fallback_reason" not in d
+
+
+def test_report_separates_fallbacks_from_limits(client, monkeypatch, tmp_path):
+    def respond(req):
+        if "第一次" in req.content.decode():
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": '{"action":"follow_up","question_id":"Demo-1.2","reason":"继续"}'
+                            }
+                        }
+                    ]
+                },
+            )
+        raise httpx.ReadTimeout("timeout")
+
+    monkeypatch.setattr(interview, "grade", fake_grade)
+    monkeypatch.setattr(
+        interview,
+        "choose",
+        lambda *args: choose(*args, transport=httpx.MockTransport(respond)),
+    )
+    seed(client, 4)
+    s = post(client, start(client), answer="第一次").json()
+    s = post(client, s).json()
+    s = post(client, s).json()
+    url = f"/api/mock/{s['sid']}/"
+    summary = client.get(url + "report").json()["summary"]
+    assert summary["decisions"] == {"model": 1, "rule": 2}
+    assert summary["fallback_count"] == 1 and summary["fallback_reasons"] == {
+        "模型请求超时": 1
+    }
+    from pathlib import Path
+
+    report = Path(client.post(url + "export").json()["file"]).read_text()
+    assert "模型请求超时 1 次" in report and "模型决策 1 次" in report

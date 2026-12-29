@@ -31,7 +31,7 @@ type Round = {
     points?: { verdict: "hit" | "miss" | "partial"; evidence: string }[];
     note?: string;
   };
-  decision: { by: "rule" | "model"; reason: string };
+  decision: { by: "rule" | "model"; reason: string; fallback_reason?: string };
 };
 type Review = { due: string; scheduled: number; skipped: number };
 type Summary = {
@@ -42,6 +42,8 @@ type Summary = {
   categories: Record<string, { total: number; passed: number }>;
   weak: string[];
   decisions: Record<string, number>;
+  fallback_count: number;
+  fallback_reasons: Record<string, number>;
   review: Review | null;
 };
 type Session = {
@@ -261,6 +263,8 @@ function Turn({ r, report = false }: { r: Round; report?: boolean }) {
         <small>{f.note}</small>
         <small>
           {r.decision.by === "model" ? "本机模型" : "规则"} ·{" "}
+          {r.decision.fallback_reason &&
+            r.decision.fallback_reason + "，已回退 · "}
           {r.decision.reason}
         </small>
       </details>
@@ -371,8 +375,14 @@ function Report({
         <h2>逐题复盘</h2>
         <small>
           决策记录　模型 {summary.decisions.model || 0} 次 · 规则{" "}
-          {summary.decisions.rule || 0} 次
+          {summary.decisions.rule || 0} 次，其中模型失败回退{" "}
+          {summary.fallback_count} 次
         </small>
+        {Object.entries(summary.fallback_reasons).map(([why, n]) => (
+          <small key={why}>
+            {why} · {n} 次
+          </small>
+        ))}
         {s.history.map((r, i) => (
           <Turn key={i} r={r} report />
         ))}

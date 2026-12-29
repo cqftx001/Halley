@@ -19,6 +19,7 @@ export type Settings = {
   asr_mode: "auto" | "cpu";
   model: string;
   timeout: number;
+  decision_timeout: number | null;
   threshold: number;
 };
 export type Card = {

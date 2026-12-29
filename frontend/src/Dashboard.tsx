@@ -313,7 +313,7 @@ export function Preferences({ config, notify, reload }: Props) {
               ["common", "常考频次下限"],
               ["main", "高频知识点下限"],
               ["threshold", "判分通过阈值"],
-              ["timeout", "模型超时（秒）"],
+              ["timeout", "判分超时（秒）"],
             ] as const
           ).map(([k, label]) => (
             <label key={k}>
@@ -405,6 +405,24 @@ export function Preferences({ config, notify, reload }: Props) {
       </section>
       <section>
         <h2>本地模型与备份</h2>
+        <label>
+          追问决策超时（秒）
+          <input
+            type="number"
+            min={1}
+            max={300}
+            value={v.decision_timeout ?? ""}
+            placeholder={"跟随判分 · " + v.timeout + " 秒"}
+            onChange={(e) =>
+              set({
+                ...v,
+                decision_timeout:
+                  e.target.value === "" ? null : Number(e.target.value),
+              })
+            }
+          />
+        </label>
+        <small>留空时跟随判分超时，也可单独设为 1 到 300 秒。</small>
         <label>
           语音转写设备
           <select
