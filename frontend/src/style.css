@@ -777,3 +777,15 @@ textarea {
     position: static;
   }
 }
+.diagnostics .stat-line strong.bad {
+  color: var(--danger);
+}
+.diagnostics .stat-line strong {
+  white-space: nowrap;
+}
+.diagnostics .voice {
+  margin: 16px 0;
+}
+.diagnostics [role="status"]:not(:empty) {
+  margin: 10px 0;
+}

@@ -19,12 +19,20 @@ function cancel(c: Capture) {
   release(c);
 }
 
+export type Transcript = {
+  text: string;
+  duration_ms: number;
+  audio_ms: number;
+};
+
 export function Voice({
   append,
   onBusy,
   disabled,
+  limit = 120,
 }: {
-  append: (text: string) => void;
+  limit?: number;
+  append: (text: string, result: Transcript) => void;
   onBusy: (v: boolean) => void;
   disabled: boolean;
 }) {
@@ -114,7 +122,7 @@ export function Voice({
                 ? result.detail
                 : "未识别到语音，请重试。",
             );
-          if (active.current === c) append(result.text);
+          if (active.current === c) append(result.text, result);
         } catch (e) {
           if (active.current === c) fail((e as Error).message);
         } finally {
@@ -128,7 +136,7 @@ export function Voice({
       c.clock = window.setInterval(() => {
         const seconds = Math.floor((Date.now() - started) / 1000);
         time(seconds);
-        if (seconds >= 120 && rec.state === "recording") rec.stop();
+        if (seconds >= limit && rec.state === "recording") rec.stop();
       }, 250);
     } catch (e) {
       if (active.current !== c) return;
@@ -161,7 +169,7 @@ export function Voice({
               <rect x="9" y="2" width="6" height="13" rx="3" />
               <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" />
             </svg>
-            语音输入
+            {limit === 120 ? "语音输入" : "开始录音"}
           </button>
         )}
         {phase === "recording" && (
@@ -178,15 +186,18 @@ export function Voice({
         <small role="status">
           {
             {
-              idle: "可直接打字，语音会追加到文末",
+              idle:
+                limit === 120
+                  ? "可直接打字，语音会追加到文末"
+                  : limit + " 秒后自动停止，可提前结束",
               permission: "正在准备麦克风…",
-              recording: "录音中，每段最长 2 分钟",
-              transcribing: "正在本机转写，可继续打字…",
+              recording: "录音中，最多 " + limit + " 秒",
+              transcribing: "正在本机转写…",
             }[phase]
           }
         </small>
         {phase !== "idle" && (
-          <button className="ghost" onClick={stopCapture}>
+          <button type="button" className="ghost" onClick={stopCapture}>
             取消
           </button>
         )}

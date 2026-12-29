@@ -1,3 +1,4 @@
+import json
 import re
 from typing import Literal
 
@@ -19,7 +20,10 @@ class Grade(BaseModel):
     comment: str
 
 
-def grade(q, answer, cfg, transport=None):
+def grade(q, answer, cfg, transport=None, *, attempts: list[str] | None = None):
+    # Diagnostics observe validation outcomes, never prompts or model responses.
+    if attempts is None:
+        attempts = []
     if not q["points"] or not cfg.model.strip():
         raise ValueError("缺少得分点或未设置本地模型，可改用自评")
     messages = [
@@ -47,6 +51,7 @@ def grade(q, answer, cfg, transport=None):
         transport=transport,
     ) as client:
         for _ in range(2):
+            invalid = "invalid_response"
             try:
                 r = client.post(
                     "/v1/chat/completions",
@@ -59,23 +64,37 @@ def grade(q, answer, cfg, transport=None):
                 )
                 r.raise_for_status()
                 text = r.json()["choices"][0]["message"]["content"]
-                g = Grade.model_validate_json(
+                invalid = "invalid_json"
+                decoded = json.loads(
                     re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
                 )
+                invalid = "invalid_grade"
+                g = Grade.model_validate(decoded)
                 g.points.sort(key=lambda p: p.index)
                 if [p.index for p in g.points] != list(range(len(q["points"]))):
                     raise ValueError()
                 score = sum(
                     {"hit": 1, "partial": 0.5, "miss": 0}[p.verdict] for p in g.points
                 ) / len(g.points)
+                attempts.append("valid")
                 return dict(
                     **g.model_dump(),
                     score=score,
                     passed=bool(score >= cfg.threshold and not g.errors),
                 )
+            except httpx.TimeoutException:
+                attempts.append("timeout")
+                break
+            except httpx.HTTPStatusError as exc:
+                attempts.append(
+                    "missing_model" if exc.response.status_code == 404 else "http_error"
+                )
+                break
             except httpx.HTTPError:
+                attempts.append("unavailable")
                 break
             except (ValueError, KeyError, TypeError, IndexError):
+                attempts.append(invalid)
                 messages.append(
                     {
                         "role": "user",
