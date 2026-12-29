@@ -718,3 +718,62 @@ textarea {
   width: 100%;
   background: var(--green);
 }
+.mock-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 255px;
+  gap: 20px;
+  align-items: start;
+}
+.mock-grid aside {
+  position: sticky;
+  top: 112px;
+  color: var(--muted);
+  max-height: 70vh;
+  overflow: auto;
+}
+.mock-grid aside div {
+  padding: 9px 6px;
+  border-radius: 8px;
+}
+.mock-grid .now {
+  color: var(--dark);
+  background: var(--tint);
+  font-weight: 600;
+}
+.timer {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  padding: 14px 22px;
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+.turn {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.turn small {
+  display: block;
+  margin-bottom: 6px;
+}
+.spoken {
+  background: var(--tint);
+  margin: 12px 0 12px auto;
+  padding: 12px 18px;
+  border-radius: 14px 14px 0 14px;
+  width: fit-content;
+  max-width: 88%;
+}
+.miss {
+  color: var(--danger);
+}
+@media (max-width: 1080px) {
+  .mock-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mock-grid aside {
+    position: static;
+  }
+}
