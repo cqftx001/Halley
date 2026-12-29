@@ -23,7 +23,9 @@ def digest(data):
     return hashlib.sha256(dump(data).encode()).hexdigest()
 
 
-def parse(batch, warnings):
+def parse(batch, warnings, sections=None):
+    if sections is None:
+        sections = []
     cards = batch.cards.copy()
     scopes = set()
     if cards and batch.files:
@@ -36,7 +38,9 @@ def parse(batch, warnings):
         if cat in scopes:
             raise ValueError("同一分类存在多份速记")
         scopes.add(cat)
-        notes = parse_note(text, cat, batch.points, project=parts[0] == "projects")
+        notes = parse_note(
+            text, cat, batch.points, project=parts[0] == "projects", sections=sections
+        )
         cards.extend(q for q in notes if not q.id.startswith("Other-1."))
     if not cards:
         raise ValueError("未找到有效题目，请选择 Interview.md 根目录或上传 JSON 题包")
@@ -45,7 +49,7 @@ def parse(batch, warnings):
     if scopes:
         if scopes - {"SH", "Polaris"} and not batch.files.get("topics-detail.md"):
             raise ValueError("缺少 topics-detail.md，请选择完整目录")
-        enrich(cards, batch.files, warnings)
+        enrich([*cards, *sections], batch.files, warnings)
     for q in cards:
         q.validate_payload()
         if not q.answer_short and not q.answer_detail:
@@ -79,7 +83,8 @@ def sync(db, batch, apply=False, *, sources=None):
     warnings = []
     if sources and not batch.points:
         warnings.append("未找到得分点，缺少评分依据的题目需自评")
-    cards, scopes = parse(batch, warnings)
+    sections = []
+    cards, scopes = parse(batch, warnings, sections)
     cfg = settings(db)
     old = list(
         db.execute("select uid,code,body,version,active from question order by uid")
@@ -107,6 +112,7 @@ def sync(db, batch, apply=False, *, sources=None):
         "removed": [],
         "unchanged": 0,
         "warnings": warnings,
+        "section_sources": [s.model_dump() for s in sections],
         "token": token,
         "tiers": dict(Counter(tier(q, cfg) for q in cards)),
     }

@@ -1,6 +1,8 @@
 import re
 from collections import Counter, defaultdict
 
+from .source_ids import ids
+
 
 def parse_sources(detail, patterns):
     refs = {}
@@ -45,22 +47,6 @@ def parse_sources(detail, patterns):
     return refs, anchors
 
 
-def ids(line, project):
-    if project:
-        return list(
-            dict.fromkeys("ML-BYTE-" + i for i in re.findall(r"\b(P\d{2})\b", line))
-        )
-
-    def expand(m):
-        first, last = int(m[2]), int(m[3])
-        if last < first or last - first > 200:
-            raise ValueError("来源范围异常")
-        return " ".join(f"`{m[1]}{i:02}`" for i in range(first, last + 1))
-
-    line = re.sub(r"`(EXP-\d+-Q)(\d+)`[～~]`Q(\d+)`", expand, line)
-    return list(dict.fromkeys(re.findall(r"`([A-Z0-9-]+)`", line)))
-
-
 def enrich(cards, files, warnings):
     refs, anchors = parse_sources(
         files.get("topics-detail.md", ""), files.get("project-questions.md", "")
@@ -75,13 +61,13 @@ def enrich(cards, files, warnings):
     for card in cards:
         companies = Counter()
         counted = set()
-        for key in ids(card.source, card.project):
+        for key in ids(card.source, card.project, warnings, card.id):
             if key not in refs:
                 warnings.append(f"{card.id} 来源缺失 {key}")
                 continue
             ref = refs[key]
             card.refs.append(ref)
-            if not card.project:
+            if not card.project and "." in card.id:
                 votes[card.id.split(".")[0]].update(anchors[key])
             unit = (
                 re.sub(r"-Q\d+$", "", key) if key.startswith(("EXP-", "WEB-")) else key
@@ -103,5 +89,5 @@ def enrich(cards, files, warnings):
             warnings.append(f"{group} 索引匹配不明确，使用速记合计")
             continue
         for card in cards:
-            if card.id.split(".")[0] == group:
+            if "." in card.id and card.id.split(".")[0] == group:
                 card.topic_total = int(totals[matches[0][0]])

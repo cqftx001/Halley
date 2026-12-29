@@ -72,7 +72,18 @@ class Card(BaseModel):
                 raise ValueError(self.id + " 原题来源字段不正确")
 
 
-def parse_note(text, category, points, *, project=False):
+class SectionSources(BaseModel):
+    id: str
+    topic: str
+    source: str
+    project: bool
+    refs: list[dict] = Field(default_factory=list)
+    freq: int = 0
+    freq_by_company: dict[str, int] = Field(default_factory=dict)
+    exp_sets: int = 0
+
+
+def parse_note(text, category, points, *, project=False, sections=None):
     header = re.split(r"^## ", text, maxsplit=1, flags=re.MULTILINE)[0]
     notices = [
         line
@@ -92,7 +103,18 @@ def parse_note(text, category, points, *, project=False):
             continue
         no, topic = match.groups()
         total = re.search(r"合计\s*(\d+)", topic)
-        for block in re.split(r"^### ", section, flags=re.MULTILINE)[1:]:
+        intro, *blocks = re.split(r"^### ", section, flags=re.MULTILINE)
+        citations = re.findall(r"^来源：(.*)$", intro, re.MULTILINE)
+        if sections is not None and citations:
+            sections.append(
+                SectionSources(
+                    id=f"{category}-{no}",
+                    topic=topic,
+                    project=project,
+                    source="、".join(citations),
+                )
+            )
+        for block in blocks:
             head, _, body = block.partition("\n")
             number, _, name = head.partition(" ")
             if not number.startswith(no + "."):
@@ -114,7 +136,7 @@ def parse_note(text, category, points, *, project=False):
                 if skip or line.strip() == "---":
                     continue
                 if line.startswith("来源："):
-                    source = line[3:]
+                    source = "、".join(filter(None, [source, line[3:]]))
                     continue
                 if line.startswith("**得分点：**"):
                     inline = [

@@ -7,6 +7,12 @@ type Report = {
   changed: string[];
   removed: string[];
   warnings: string[];
+  section_sources?: {
+    id: string;
+    topic: string;
+    freq: number;
+    refs: Card["refs"];
+  }[];
   unchanged: number;
   stamp?: string;
   sources?: Record<
@@ -17,6 +23,26 @@ type Report = {
 function Revisions({ report }: { report: Report }) {
   return (
     <>
+      {!!report.section_sources?.length && (
+        <details>
+          <summary>
+            章节来源 {report.section_sources.length} · 不计入卡片数
+          </summary>
+          {report.section_sources.map((group) => (
+            <details key={group.id}>
+              <summary>
+                {group.id} · {group.topic} · 来源频次 {group.freq} · 原题{" "}
+                {group.refs.length} 条
+              </summary>
+              {group.refs.map((r) => (
+                <p key={r.id}>
+                  {r.id}　{r.text}
+                </p>
+              ))}
+            </details>
+          ))}
+        </details>
+      )}
       {Object.entries(report.sources || {}).map(([label, source]) => (
         <small key={label}>
           {label} ·{" "}
