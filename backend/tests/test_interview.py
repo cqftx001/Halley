@@ -304,3 +304,27 @@ def test_report_separates_fallbacks_from_limits(client, monkeypatch, tmp_path):
 
     report = Path(client.post(url + "export").json()["file"]).read_text()
     assert "模型请求超时 1 次" in report and "模型决策 1 次" in report
+
+
+def test_project_openings_rotate_after_seen_window(client, monkeypatch):
+    sample = cards(2)
+    for q, name, freq in zip(sample, ["Polaris", "SH"], [90, 20]):
+        q.update(
+            id=f"{name}-1.1",
+            project=True,
+            freq=freq,
+            refs=[
+                {"id": "TX-P01", "company": "腾讯", "text": "介绍项目", "count": freq}
+            ],
+        )
+    add(client, sample)
+
+    # Both intros are back in the pool each time. Only the first was shown.
+    openings = []
+    for stamp in ("01", "08", "15", "22"):
+        monkeypatch.setattr(interview, "day", lambda stamp=stamp: f"2026-12-{stamp}")
+        s = client.post("/api/mock", json={"projects": True}).raise_for_status().json()
+        openings.append(s["current"]["id"])
+        assert len(s["topics"]) == 2
+        client.post(f"/api/mock/{s['sid']}/end").raise_for_status()
+    assert openings == ["Polaris-1.1", "SH-1.1", "Polaris-1.1", "SH-1.1"]

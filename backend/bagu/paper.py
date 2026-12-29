@@ -84,7 +84,7 @@ def block(main, group):
     return {"main": snapshot(main), "pool": pool}
 
 
-def build(cards, opts, today, last_seen, *, rng=None):
+def build(cards, opts, today, last_seen, *, last_opened=None, rng=None):
     rng = rng or random.Random()
     cutoff = (date.fromisoformat(today) - timedelta(days=7)).isoformat()
     groups = defaultdict(list)
@@ -110,9 +110,11 @@ def build(cards, opts, today, last_seen, *, rng=None):
     chosen = []
     projects = candidates[True]
     if project_count:
+        # Rotate by project, then keep the most frequent eligible P01 within it.
+        last_opened = last_opened or {}
         first = min(
             (q for key in projects for q in groups[key] if intro(q)),
-            key=lambda q: (-q["freq"], q["id"]),
+            key=lambda q: (last_opened.get(category(q), 0), -q["freq"], q["id"]),
             default=None,
         )
         if first:

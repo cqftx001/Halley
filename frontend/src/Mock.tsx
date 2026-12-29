@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, labels, tiers, type Tier, type Props } from "./api";
 import { rate } from "./study";
+import { topicLabel } from "./topic";
 import { Voice } from "./Voice";
 import { appendTranscript } from "./answer";
 
@@ -228,7 +229,7 @@ function Turn({ r, report = false }: { r: Round; report?: boolean }) {
     <div className="turn">
       <small>
         第 {r.index + 1} 题　{r.depth ? "追问 " + r.depth : "主问题"} ·{" "}
-        {r.topic}
+        {topicLabel(r.topic)}
       </small>
       <b>{r.title}</b>
       <div className="prose spoken">{r.answer || "未填写"}</div>
@@ -345,7 +346,7 @@ function Report({
           </div>
         ))}
         {summary.weak.length > 0 && (
-          <p className="row">待加强　{summary.weak.join("、")}</p>
+          <p className="row">待加强　{summary.weak.map(topicLabel).join("、")}</p>
         )}
         <div className="row">
           {summary.total > summary.passed && !review && (
@@ -488,7 +489,8 @@ function Room({ id, reload }: { id: string; reload: () => void }) {
           ))}
           <div ref={prompt} className="turn">
             <small>
-              {s.topics[s.index]} · {s.depth ? "追问 " + s.depth : "主问题"}
+              {topicLabel(s.topics[s.index])} ·{" "}
+              {s.depth ? "追问 " + s.depth : "主问题"}
               {q.planned ? " · 计划中" : ""}
             </small>
             <h2>{q.title}</h2>
@@ -551,7 +553,7 @@ function Room({ id, reload }: { id: string; reload: () => void }) {
           <h2>面试题单</h2>
           {s.topics.map((t, i) => (
             <div key={i} className={i === s.index ? "now" : ""}>
-              {i < s.index ? "✓" : i + 1}　{t}
+              {i < s.index ? "✓" : i + 1}　{topicLabel(t)}
             </div>
           ))}
         </aside>

@@ -79,3 +79,33 @@ def test_history_and_pool():
     follow = blocks[0]["pool"]
     assert [f["id"] for f in follow] == ["Java-1.2", "Java-1.1", "Java-1.3/F1"]
     assert not follow[-1]["points"] and follow[-1]["uid"] is None
+
+
+def test_opening_rotates_by_project_among_eligible_intros():
+    def opener(name, i, **kwargs):
+        return card(i, name, project=True, refs=[{"id": "TX-P01"}], **kwargs)
+
+    pool = [
+        opener("Polaris", 1, freq=100),
+        opener("Polaris", 2, freq=95),
+        opener("SH", 1, freq=20),
+        opener("SH", 2, freq=15),
+        opener("Other", 1, paused=True),
+        opener("Other", 2, reference=True),
+        opener("Other", 3, tier="extended"),
+    ]
+
+    def first(opened, seen=None):
+        blocks, _ = build(
+            pool, Options(projects=True), "2026-12-29", seen or {}, last_opened=opened
+        )
+        return blocks[0]["main"]["id"]
+
+    assert first({}) == "Polaris-1.1"
+    assert first({"Polaris": 4}) == "SH-1.1"
+    assert first({"SH": 3, "Polaris": 4}) == "SH-1.1"
+    assert first({"SH": 5, "Polaris": 4}) == "Polaris-1.1"
+    seen = {pool[2]["uid"]: "2026-12-28"}
+    assert first({"Polaris": 4}, seen) == "SH-2.1"
+    seen[pool[3]["uid"]] = "2026-12-28"
+    assert first({"Polaris": 4}, seen) == "Polaris-1.1"

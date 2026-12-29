@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { api, labels, tiers, type Tier, type Card } from "./api";
 import { rate, type WeakTopic } from "./study";
+import { topicLabel } from "./topic";
 
 type Drill = { start: (ids: number[]) => void };
 type Report = {
@@ -31,7 +32,7 @@ export function WeakTopics({
       {groups.map((g) => (
         <div className="between stat-line" key={g.key}>
           <div>
-            <b>{g.topic}</b>
+            <b>{topicLabel(g.topic)}</b>
             <small>
               {g.key} · 通过 {g.passed}/{g.total} · 累计失误 {g.lapses} 天
             </small>
