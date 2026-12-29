@@ -1,4 +1,4 @@
-import { canPractice } from "./study";
+import { canPractice, exportCandidates } from "./study";
 import { useState, useEffect } from "react";
 import { api, download, labels, tiers, type Card, type Props } from "./api";
 type Report = {
@@ -481,15 +481,9 @@ export function Bank({
 export function Packs({ cards, notify, reload }: Props) {
   const [tier, setTier] = useState("core"),
     [cat, category] = useState(""),
+    [onlyMissing, setOnlyMissing] = useState(true),
     [report, show] = useState<string[]>([]);
-  const available = cards.filter(
-    (q) =>
-      canPractice(q) &&
-      q.answer_short &&
-      q.points.length &&
-      (!tier || q.tier === tier) &&
-      (!cat || q.id.split("-")[0] === cat),
-  );
+  const available = exportCandidates(cards, tier, cat, onlyMissing);
   async function upload(f: File) {
     try {
       const r = await api<{ accepted: string[]; errors: string[] }>(
@@ -533,6 +527,14 @@ export function Packs({ cards, notify, reload }: Props) {
             ),
           )}
         </select>
+        <label>
+          <input
+            type="checkbox"
+            checked={onlyMissing}
+            onChange={(e) => setOnlyMissing(e.target.checked)}
+          />{" "}
+          只导出还没有选择题的题
+        </label>
         <button
           disabled={!available.length}
           onClick={() =>
@@ -543,6 +545,9 @@ export function Packs({ cards, notify, reload }: Props) {
         >
           导出生成包 · {available.length} 题
         </button>
+        {!onlyMissing && (
+          <small>重新生成并导入后，会替换这些题已有的选择题。</small>
+        )}
         <label className="button ghost">
           导入生成结果
           <input

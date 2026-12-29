@@ -81,9 +81,7 @@ def test_no_grader(client):
     assert client.get("/api/today").json()["done"] == 0
 
 
-def test_pack(client):
-    add(client, cards(2))
-    pack = client.post("/api/packs/mcq/export", json={"ids": [1, 2]}).json()["packs"][0]
+def mcq_pair():
     m = {
         "type": "single",
         "stem": "选项",
@@ -92,7 +90,13 @@ def test_pack(client):
         "explanations": list("对错错错"),
         "point_refs": [0],
     }
-    other = dict(m, type="multiple", answer=[0, 2])
+    return m, dict(m, type="multiple", answer=[0, 2])
+
+
+def test_pack(client):
+    add(client, cards(2))
+    pack = client.post("/api/packs/mcq/export", json={"ids": [1, 2]}).json()["packs"][0]
+    m, other = mcq_pair()
     items = [{"question_id": "Demo-0.1", "mcqs": [m, other]}]
     for bad in [
         {"options": ["a"] * 4},
@@ -113,6 +117,87 @@ def test_pack(client):
             json={"turn": s["turn"], "mode": "mcq", "choices": selected},
         )
         assert r.json()["passed"] == passed
+
+
+def test_sweep_without_packs(client):
+    sample = cards(7)
+    for q in sample:
+        q["freq"] = 1
+    sample[1]["freq"] = 3
+    sample[2]["points"] = []
+    sample[3]["paused"] = True
+    sample[4]["project"] = True
+    sample[5]["freq"] = 5
+    sample[6]["reference"] = True
+    add(client, sample)
+    assert client.get("/api/today").json()["sweep"] == 2
+    s = client.post("/api/sessions", json={"kind": "sweep"}).json()
+    assert s["goal"] == 2 and s["item"]["id"] == "Demo-1.1"
+    assert not s["mcq"] and "point_review" not in s
+    answer = {"turn": s["turn"], "mode": "points", "choices": [0, 1]}
+    assert client.post("/api/attempts", json=answer).status_code == 400
+    url = f"/api/turns/{s['turn']}/points"
+    assert client.post(url).json() == {"options": ["甲", "乙"], "quiz": False}
+    for mode in ("text", "self", "mcq"):
+        body = dict(answer, mode=mode, answer="会")
+        assert client.post("/api/attempts", json=body).status_code == 400
+    result = client.post("/api/attempts", json=answer).json()
+    assert result["passed"] and result["stage"] == 1
+    today = client.get("/api/today").json()
+    assert today["sweep"] == 1 and not today["checked"]
+    learned = client.get("/api/questions").json()[1]
+    assert learned["level"] == 1 and learned["reps"] == 1
+
+
+def test_sweep_prefers_mcq_for_each_turn(client):
+    add(client, [dict(q, freq=3 - i) for i, q in enumerate(cards(2))])
+    pack = client.post("/api/packs/mcq/export", json={"ids": [1]}).json()["packs"][0]
+    item = {"question_id": "Demo-0.1", "mcqs": mcq_pair()}
+    upload = {"pack_id": pack["pack_id"], "items": [item]}
+    assert client.post("/api/packs/mcq/import", json=upload).json()["accepted"]
+    s = client.post("/api/sessions", json={"kind": "sweep"}).json()
+    assert s["mcq"] and s["goal"] == 2
+    assert client.post(f"/api/turns/{s['turn']}/points").status_code == 400
+    answer = {"turn": s["turn"], "mode": "mcq", "choices": [0]}
+    for mode in ("points", "text", "self"):
+        body = dict(answer, mode=mode, answer="会")
+        assert client.post("/api/attempts", json=body).status_code == 400
+    result = client.post("/api/attempts", json=answer).json()
+    assert result["passed"] and result["stage"] == 1
+    second = client.get(f"/api/sessions/{s['sid']}/next").json()
+    assert not second["mcq"] and second["item"]["id"] == "Demo-1.1"
+    assert client.post(f"/api/turns/{second['turn']}/points").is_success
+
+
+def test_sweep_takes_ten_highest_frequencies(client):
+    client.put("/api/settings", json={"core": 30, "common": 25}).raise_for_status()
+    add(client, [dict(q, freq=i) for i, q in enumerate(cards(12))])
+    assert client.get("/api/today").json()["sweep"] == 10
+    s = client.post("/api/sessions", json={"kind": "sweep"}).json()
+    assert s["goal"] == 10
+    for freq in range(11, 1, -1):
+        assert s["item"]["freq"] == freq
+        client.post(f"/api/turns/{s['turn']}/points").raise_for_status()
+        body = {"turn": s["turn"], "mode": "points", "choices": [0, 1]}
+        client.post("/api/attempts", json=body).raise_for_status()
+        s = client.get(f"/api/sessions/{s['sid']}/next").json()
+    assert s["item"] is None and client.get("/api/today").json()["sweep"] == 2
+
+
+@pytest.mark.parametrize("reveal, level", [(False, 2), (True, 1)])
+def test_recall_depends_on_reveal(client, monkeypatch, reveal, level):
+    from bagu import practice
+
+    add(client, cards())
+    s = client.post("/api/sessions", json={}).json()
+    assert "point_review" not in s
+    if reveal:
+        client.post(f"/api/turns/{s['turn']}/points").raise_for_status()
+    monkeypatch.setattr(practice, "grade", lambda *args: {"passed": True})
+    answer = {"turn": s["turn"], "mode": "text", "answer": "甲乙"}
+    result = client.post("/api/attempts", json=answer).json()
+    assert result["stage"] == 1
+    assert client.get("/api/questions").json()[0]["level"] == level
 
 
 def test_sync_while_exercising(client):

@@ -189,7 +189,7 @@ function App() {
       {help && (
         <section className="hotkeys">
           <h3>练习快捷键</h3>
-          <p>T 自己回答　P 要点多选</p>
+          <p>T 自己回答　P 显示要点</p>
           <p>S 自评　M 离线选择题</p>
           <p>数字键勾选　Enter 提交多选</p>
           <p>⌘ + Enter 提交回答</p>

@@ -13,9 +13,9 @@ export function initialMode(
   mcq: boolean,
   revealed: boolean,
 ) {
-  if (sweep) return "mcq";
+  if (sweep) return mcq ? "mcq" : "points";
   if (revealed) return "points";
   if (stage >= 3 && canGrade) return "text";
   if (mcq) return "mcq";
-  return canGrade ? "text" : "self";
+  return canGrade ? "points" : "self";
 }
