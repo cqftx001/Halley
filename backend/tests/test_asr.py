@@ -37,7 +37,7 @@ def test_cleanup(client, monkeypatch, failed):
     monkeypatch.setattr(asr, "available", lambda base: "")
     paths = []
 
-    def transcribe(base, wav):
+    def transcribe(base, wav, mode):
         paths.append(wav)
         with wave.open(str(wav)) as f:
             assert (f.getframerate(), f.getnchannels(), f.getsampwidth()) == (
@@ -47,7 +47,7 @@ def test_cleanup(client, monkeypatch, failed):
             )
         if failed:
             raise ValueError("转写失败")
-        return "中文测试"
+        return "中文测试", mode
 
     monkeypatch.setattr(asr, "recognize", transcribe)
     resp = client.post("/api/asr", files={"audio": audio()})
@@ -64,3 +64,85 @@ def test_broken_clip(client, monkeypatch):
     monkeypatch.setattr(asr, "available", lambda base: "")
     assert client.post("/api/asr", files={"audio": b"bad"}).status_code == 400
     assert not asr.lock.locked()
+
+
+@pytest.mark.parametrize(
+    ("mode", "outcome", "expected"),
+    [
+        ("auto", "ok", "auto"),
+        ("auto", "failure", "cpu_fallback"),
+        ("auto", "missing", "cpu_fallback"),
+        ("cpu", "ok", "cpu"),
+    ],
+)
+def test_gpu_preference_and_clean_fallback(
+    tmp_path, monkeypatch, mode, outcome, expected
+):
+    from pathlib import Path
+
+    calls = []
+
+    def run(args, timeout):
+        cpu = "-ng" in args
+        calls.append(cpu)
+        output = Path(args[args.index("-of") + 1] + ".txt")
+        if not cpu and outcome == "missing":
+            return
+        if not cpu and outcome == "failure":
+            output.write_text("半截文本")
+            raise ValueError("GPU 初始化失败")
+        assert not output.exists()
+        output.write_text("完整文本")
+
+    monkeypatch.setattr(asr, "run", run)
+    assert asr.recognize(tmp_path, tmp_path / "test.wav", mode) == (
+        "完整文本",
+        expected,
+    )
+    assert (
+        calls
+        == {"auto": [False], "cpu": [True], "cpu_fallback": [False, True]}[expected]
+    )
+
+
+def test_silence_not_a_gpu_failure(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    def run(args, timeout):
+        assert "-ng" not in args
+        Path(args[args.index("-of") + 1] + ".txt").write_text(" ")
+
+    monkeypatch.setattr(asr, "run", run)
+    with pytest.raises(ValueError, match="未识别"):
+        asr.recognize(tmp_path, tmp_path / "clip.wav")
+
+
+def test_both_engines_fail_once(tmp_path, monkeypatch):
+    calls = []
+
+    def fail(args, timeout):
+        cpu = "-ng" in args
+        calls.append(cpu)
+        raise ValueError("CPU 失败" if cpu else "GPU 失败")
+
+    monkeypatch.setattr(asr, "run", fail)
+    with pytest.raises(ValueError, match="CPU"):
+        asr.recognize(tmp_path, tmp_path / "clip.wav")
+    assert calls == [False, True]
+
+
+def test_saved_device_works_on_next_request(client, monkeypatch):
+    monkeypatch.setattr(asr, "available", lambda base: "")
+    monkeypatch.setattr(
+        asr, "transcribe_clip", lambda base, data, mode: {"asr_route": mode}
+    )
+    assert client.get("/api/settings").json()["asr_mode"] == "auto"
+    for mode in ("cpu", "auto"):
+        assert client.put("/api/settings", json={"asr_mode": mode}).is_success
+        assert (
+            client.post("/api/asr", files={"audio": audio()}).json()["asr_route"]
+            == mode
+        )
+    assert (
+        client.put("/api/settings", json={"asr_mode": "--unknown"}).status_code == 422
+    )

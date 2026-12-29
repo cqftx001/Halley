@@ -404,7 +404,23 @@ export function Preferences({ config, notify, reload }: Props) {
         })}
       </section>
       <section>
-        <h2>本地判分与备份</h2>
+        <h2>本地模型与备份</h2>
+        <label>
+          语音转写设备
+          <select
+            value={v.asr_mode}
+            onChange={(e) =>
+              set({ ...v, asr_mode: e.target.value === "cpu" ? "cpu" : "auto" })
+            }
+          >
+            <option value="auto">GPU 优先，失败回退 CPU</option>
+            <option value="cpu">仅 CPU</option>
+          </select>
+        </label>
+        <p>
+          保存后从下一段录音开始生效。自动模式允许 Whisper 使用
+          GPU，实际设备由本机运行环境决定。
+        </p>
         <label>
           Ollama 模型名称
           <input

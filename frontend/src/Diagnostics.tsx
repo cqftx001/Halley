@@ -26,6 +26,7 @@ function saveReport(rows: Sample[], clips: Record<number, Transcript>) {
     .map((n) => ({
       target_seconds: n,
       audio_ms: clips[n].audio_ms,
+      asr_route: clips[n].asr_route,
       duration_ms: clips[n].duration_ms,
       characters: Array.from(clips[n].text).length,
     }));
@@ -170,6 +171,9 @@ export function Diagnostics({
 
       <div className="stat-line">
         <h3>语音转写</h3>
+        {draft.asr_mode !== config.asr_mode && (
+          <small>请先保存语音设备设置。</small>
+        )}
         <small>
           选一段时长，用自己的话回答一道题。转写后核对术语和数字，录音会自动清理。
         </small>
@@ -190,7 +194,7 @@ export function Diagnostics({
         <Voice
           key={target}
           limit={target}
-          disabled={!!progress}
+          disabled={!!progress || draft.asr_mode !== config.asr_mode}
           onBusy={capture}
           append={(_, clip) =>
             setClips((prev) => ({ ...prev, [target]: clip }))
@@ -202,7 +206,14 @@ export function Diagnostics({
               <details key={n} open={n === target}>
                 <summary>
                   {n} 秒组　实录 {duration(clips[n].audio_ms)} · 转写用时{" "}
-                  {duration(clips[n].duration_ms)}
+                  {duration(clips[n].duration_ms)} ·{" "}
+                  {
+                    {
+                      auto: "GPU 优先",
+                      cpu: "仅 CPU",
+                      cpu_fallback: "已回退 CPU",
+                    }[clips[n].asr_route]
+                  }
                 </summary>
                 <p className="prose">{clips[n].text}</p>
               </details>
