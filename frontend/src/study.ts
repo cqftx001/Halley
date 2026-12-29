@@ -1,5 +1,17 @@
 import type { Card, Settings } from "./api";
+export type WeakTopic = {
+  key: string;
+  topic: string;
+  ids: number[];
+  passed: number;
+  total: number;
+  lapses: number;
+};
+export function rate(n: number, total: number) {
+  return total ? Math.round((n / total) * 100) + "%" : "—";
+}
 export type Today = {
+  weak: WeakTopic[];
   day: string;
   days: Record<string, { goal: number; done: number }>;
   streak: number;

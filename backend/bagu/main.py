@@ -52,9 +52,11 @@ def create_app(path=None):
                 "version": db.execute("pragma user_version").fetchone()[0],
             }
 
-    from . import asr, bank
+    from . import asr, bank, interview, report
 
     app.include_router(bank.router(path))
+    app.include_router(interview.router(path))
+    app.include_router(report.router(path))
     app.include_router(asr.router(path.parent))
     from . import practice
 

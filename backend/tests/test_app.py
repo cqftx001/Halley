@@ -385,3 +385,86 @@ def test_unavailable_points(client):
     s = client.post("/api/sessions", json={}).json()
     assert client.post(f"/api/turns/{s['turn']}/points").status_code == 400
     assert client.get("/api/today").json()["done"] == 0
+
+
+def test_stats_drill(client):
+    sample = cards(3)
+    sample[1].update(id="Demo-0.2", topic=sample[0]["topic"])
+    add(client, sample)
+    first, second, other = [q["uid"] for q in client.get("/api/questions").json()]
+
+    def attempt(uid, answer):
+        s = client.post("/api/sessions", json={"kind": "drill", "ids": [uid]}).json()
+        assert client.post(
+            "/api/attempts", json={"turn": s["turn"], "mode": "self", "answer": answer}
+        ).is_success
+        return s["sid"]
+
+    sid = attempt(second, "不会")
+    retry = client.get(f"/api/sessions/{sid}/next").json()
+    assert retry["retry"]
+    client.post(
+        "/api/attempts", json={"turn": retry["turn"], "mode": "self", "answer": "会"}
+    ).raise_for_status()
+    attempt(first, "会")
+    attempt(other, "会")
+    assert not client.get("/api/today").json()["weak"]
+    attempt(first, "会")
+    report = client.get("/api/stats").json()
+    assert (
+        report["weak"]
+        == client.get("/api/today").json()["weak"]
+        == [
+            {
+                "key": "Demo-0",
+                "topic": "知识点0",
+                "total": 3,
+                "passed": 2,
+                "lapses": 1,
+                "ids": [second, first],
+            }
+        ]
+    )
+    assert report["mistakes"] == [second]
+    assert report["levels"]["core"] == [1, 2, 0, 0]
+    assert report["categories"] == {"Demo": {"total": 3, "mastered": 0}}
+    assert len(report["days"]) == 30 and report["days"][-1]["total"] == 4
+    s = client.post(
+        "/api/sessions", json={"kind": "drill", "ids": report["weak"][0]["ids"]}
+    ).json()
+    assert s["goal"] == 2 and s["item"]["uid"] == second
+
+
+def test_stats_window(client, tmp_path):
+    from bagu.db import connect
+    from bagu.stats import summarize
+
+    add(client, cards(8))
+    pool = client.get("/api/questions").json()
+    pool[0]["paused"] = True
+    pool[1]["level"] = 3
+    with connect(tmp_path / "test.db", True) as db:
+        for q in pool:
+            for stamp in (
+                "2026-12-31",
+                "2027-01-01",
+                "2027-01-30",
+                "2027-01-30",
+                "2027-01-31",
+            ):
+                tid = db.execute(
+                    "insert into turn(uid,version) values(?,?)",
+                    (q["uid"], q["version"]),
+                ).lastrowid
+                db.execute(
+                    "insert into attempt(turn_id,day,passed) values(?,?,?)",
+                    (tid, stamp, int(q == pool[1])),
+                )
+        report = summarize(db, pool, "2027-01-30")
+    assert report["categories"]["Demo"] == {"total": 7, "mastered": 1}
+    assert [d["total"] for d in report["days"]] == [7] + [0] * 28 + [14]
+    assert len(report["weak"]) == 5
+    assert all(
+        g["total"] == 3 and g["passed"] == 0 and pool[0]["uid"] not in g["ids"]
+        for g in report["weak"]
+    )

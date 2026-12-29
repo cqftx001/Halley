@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field, StrictInt
 
-from . import points
+from . import points, stats
 from .bank import questions
 from .db import connect, dump
 from .grading import grade
@@ -27,7 +27,7 @@ class Submission(BaseModel):
 
 def lookup(db, sid):
     s = db.execute("select * from session where id=?", (sid,)).fetchone()
-    if not s or s["day"] != day():
+    if not s or s["kind"] == "mock" or s["day"] != day():
         raise ValueError("题单已过期，请回到今日页")
     return s
 
@@ -275,6 +275,11 @@ def router(path):
     def answer(body: Submission):
         return submit(path, body)
 
+    @api.get("/stats")
+    def statistics():
+        with connect(path) as db:
+            return stats.summarize(db, questions(db, settings(db)), day())
+
     @api.get("/today")
     def dashboard():
         with connect(path) as db:
@@ -312,6 +317,7 @@ def router(path):
                 checked=today in wins,
                 started=bool(row),
                 wins=len(wins),
+                weak=stats.summarize(db, cards, today)["weak"],
                 sweep=min(
                     10,
                     sum(
