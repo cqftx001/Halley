@@ -15,7 +15,12 @@
 uv run python scripts/spike_grade.py
 uv run python scripts/spike_grade.py --model qwen4:35b-a3b-nvfp4 --timeout 60
 uv run python scripts/spike_asr.py data/samples/30.wav data/samples/60.wav data/samples/90.wav
+uv run python scripts/spike_asr.py data/samples/30.wav --reference data/samples/30.txt
 ```
+
+每段录音可配一份 UTF-8 纯文本朗读稿。测试多段时先列出所有录音，再按顺序为每段重复一次 `--reference 文件名`。仅将转写结果与朗读稿在本机比较，朗读稿不会传给 Whisper。识别时统一使用简体中文提示，仍可能出现繁体字。
+
+字错率 `cer` 是最少插入、删除、替换次数 `edits` 除以原文字符数 `reference_chars`。例如 0.05 表示 5%，插入较多时可超过 100%。比较前统一全半角等兼容字符（NFKC），忽略大小写、空白和标点，简繁差异计错。未传原文时不计算字错率。
 
 转写脚本默认允许 GPU，失败自动回退 CPU。可加 `--mode cpu` 对照测试。页面使用偏好设置里保存的设备模式。如需当场检查原文，转写命令末尾增加 `--show-text`。请注意终端滚动记录。脚本不修改设置或学习进度，不下载模型。音频建议使用 WAV 或 WebM，单文件至多 16 MB，建议不超过 120 秒。临时音频在成功和异常后都会清理，指定的原录音由本人保管。出现错误或判分与预期不符时脚本返回非零退出码。
 

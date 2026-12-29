@@ -2,11 +2,35 @@
 
 import argparse
 import sys
+import unicodedata
 from pathlib import Path
 from time import monotonic
 
 from bagu import asr
 from bagu.db import DATA, dump
+
+
+def normalize(text):
+    return "".join(
+        c
+        for c in unicodedata.normalize("NFKC", text).casefold()
+        if not c.isspace() and not unicodedata.category(c).startswith("P")
+    )
+
+
+def distance(a, b):
+    """Levenshtein edit count using one previous row."""
+    if len(a) < len(b):
+        a, b = b, a
+    previous = list(range(len(b) + 1))
+    for i, left in enumerate(a, 1):
+        current = [i]
+        for j, right in enumerate(b, 1):
+            current.append(
+                min(previous[j] + 1, current[-1] + 1, previous[j - 1] + (left != right))
+            )
+        previous = current
+    return previous[-1]
 
 
 def main():
@@ -21,11 +45,29 @@ def main():
     )
     parser.add_argument("clips", nargs="+", type=Path)
     parser.add_argument(
+        "--reference",
+        action="append",
+        type=Path,
+        default=[],
+        help="UTF-8 朗读原文。按录音顺序每段指定一次，计算字错率。",
+    )
+    parser.add_argument(
         "--show-text",
         action="store_true",
         help="将转写原文打印到本机终端，便于核对错字",
     )
     args = parser.parse_args()
+    if args.reference and len(args.reference) != len(args.clips):
+        parser.error("请按录音顺序为每段录音指定一个 --reference 原文文件")
+    references = []
+    for number, path in enumerate(args.reference, 1):
+        try:
+            ref = normalize(path.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeError):
+            parser.error(f"无法读取第 {number} 段原文，请检查文件和 UTF-8 编码")
+        if not ref:
+            parser.error(f"第 {number} 段原文没有可比较的字符")
+        references.append(ref)
     reason = asr.available(DATA)
     if reason:
         parser.error(reason)
@@ -39,6 +81,12 @@ def main():
             result = asr.transcribe_clip(DATA, data, args.mode)
             text = result.pop("text")
             row.update(result, characters=len(text))
+            if references:
+                ref = references[n - 1]
+                errors = distance(ref, normalize(text))
+                row.update(
+                    reference_chars=len(ref), edits=errors, cer=errors / len(ref)
+                )
             if args.show_text:
                 row["text"] = text
         except (ValueError, OSError) as exc:
