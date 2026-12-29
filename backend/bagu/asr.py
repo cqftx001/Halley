@@ -108,6 +108,8 @@ def recognize(base, wav, mode="auto"):
         binary("whisper-cli"),
         "-l",
         "zh",
+        "--prompt",
+        "以下是简体中文的技术面试回答，包含英文技术术语。",
         "-m",
         str(model_path(base)),
         "-f",
