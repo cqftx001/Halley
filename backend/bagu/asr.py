@@ -1,0 +1,152 @@
+"""可选的离线语音输入。此接口只转写，不接触复习状态及评分。"""
+
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import wave
+from pathlib import Path
+from threading import Lock
+
+from fastapi import APIRouter, UploadFile
+
+MAX_BYTES = 16 * 1024 * 1024
+MAX_SECONDS = 120
+lock = Lock()
+
+
+def binary(name):
+    return shutil.which(name) or shutil.which(
+        name, path="/opt/homebrew/bin:/usr/local/bin"
+    )
+
+
+def model_path(base):
+    return Path(
+        os.environ.get(
+            "HALLEY_WHISPER_MODEL", base / "models" / "ggml-large-v3-turbo.bin"
+        )
+    ).expanduser()
+
+
+def available(base):
+    if not binary("ffmpeg") or not binary("whisper-cli"):
+        return "本机需要 ffmpeg 和 whisper-cli，仍可直接打字。"
+    if not model_path(base).is_file():
+        return "未找到本地 Whisper 模型，请检查模型路径或直接打字。"
+    return ""
+
+
+def run(args, timeout, audio=None):
+    try:
+        subprocess.run(
+            args,
+            input=audio,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise ValueError("语音处理超时，请缩短录音或直接打字。") from e
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise ValueError("本地语音处理失败，请重试或直接打字。") from e
+
+
+def convert(audio, wav):
+    run(
+        [
+            binary("ffmpeg"),
+            "-nostdin",
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "pipe",
+            "-format_whitelist",
+            "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,wav,ogg",
+            "-i",
+            "pipe:0",
+            "-map",
+            "0:a:0",
+            "-t",
+            str(MAX_SECONDS + 2),
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            "-c:a",
+            "pcm_s16le",
+            str(wav),
+        ],
+        15,
+        audio,
+    )
+    with wave.open(str(wav)) as f:
+        frames = f.getnframes()
+        if frames > 16000 * (MAX_SECONDS + 1):
+            raise ValueError("录音过长，请分段输入。")
+        if frames < 4000 or not any(f.readframes(frames)):
+            raise ValueError("没有听到声音，请靠近麦克风后重试。")
+
+
+def recognize(base, wav):
+    prefix = wav.parent / "answer"
+    vad = base / "models" / "ggml-silero-v5.1.2.bin"
+    # 此机器的 Metal 分配实测失败，默认使用 CPU，避免抢占本地判分模型的 GPU。
+    args = [
+        binary("whisper-cli"),
+        "-ng",
+        "-l",
+        "zh",
+        "-m",
+        str(model_path(base)),
+        "-f",
+        str(wav),
+        "-nt",
+        "-otxt",
+        "-of",
+        str(prefix),
+    ]
+    if vad.is_file():
+        args.extend(["--vad", "-vm", str(vad)])
+    run(args, 180)
+    output = prefix.with_suffix(".txt")
+    text = output.read_text(encoding="utf8").strip() if output.is_file() else ""
+    if not text:
+        raise ValueError("未识别到语音，请重试或继续打字。")
+    return text
+
+
+def router(base):
+    api = APIRouter(prefix="/api")
+
+    @api.get("/asr")
+    def status():
+        reason = available(base)
+        return {"ready": not reason, "reason": reason}
+
+    @api.post("/asr")
+    def transcribe(audio: UploadFile):
+        reason = available(base)
+        if reason:
+            raise ValueError(reason)
+        if not lock.acquire(blocking=False):
+            raise ValueError("正在转写另一段录音，稍后再试。")
+        try:
+            start = time.monotonic()
+            data = audio.file.read(MAX_BYTES + 1)
+            if not data or len(data) > MAX_BYTES:
+                raise ValueError("录音为空或超过 16 MB。")
+            with tempfile.TemporaryDirectory(prefix="halley-asr-") as tmp:
+                wav = Path(tmp) / "clip.wav"
+                convert(data, wav)
+                text = recognize(base, wav)
+                return {
+                    "text": text,
+                    "duration_ms": round((time.monotonic() - start) * 1000),
+                }
+        finally:
+            lock.release()
+
+    return api

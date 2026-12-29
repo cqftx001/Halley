@@ -1,0 +1,31 @@
+import type { Card, Settings } from "./api";
+export type Today = {
+  day: string;
+  days: Record<string, { goal: number; done: number }>;
+  streak: number;
+  wins: number;
+  started: boolean;
+  checked: boolean;
+  goal: number;
+  done: number;
+  total: number;
+  answered: number;
+  fresh: number;
+  sweep: number;
+};
+export function calendar(day: string) {
+  const end = new Date(day + "T00:00:00Z");
+  const first = +end - (364 + ((end.getUTCDay() + 6) % 7)) * 86400000;
+  return Array.from({ length: 371 }, (_, i) =>
+    new Date(first + i * 86400000).toISOString().slice(0, 10),
+  );
+}
+export function nextTier(cards: Card[], cfg: Settings) {
+  const active = cards.filter(
+    (q) =>
+      !q.paused && (!q.project || cfg.projects) && cfg.tiers.includes(q.tier),
+  );
+  if (!active.length || active.some((q) => q.level === 0)) return;
+  if (!cfg.tiers.includes("common")) return "common";
+  if (!cfg.tiers.includes("extended")) return "extended";
+}
