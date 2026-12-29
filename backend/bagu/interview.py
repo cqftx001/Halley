@@ -10,7 +10,7 @@ from .db import connect, dump
 from .decision import choose
 from .grading import grade
 from .models import can_practice, settings
-from .paper import Options, build
+from .paper import Options, build, category
 from .scheduler import advance, day
 
 
@@ -74,6 +74,23 @@ def view(s):
     }
 
 
+def recent_openings(db):
+    # Count only the question actually shown first, not other projects on the paper.
+    rows = db.execute(
+        """
+        select m.sid, json_extract(m.state, '$.blocks[0].main.id') as id
+        from mock m
+        join question q on q.uid = json_extract(m.state, '$.blocks[0].main.uid')
+        where json_extract(q.body, '$.project')
+        order by m.sid desc limit 30
+        """
+    )
+    last_opened = {}
+    for row in rows:
+        last_opened.setdefault(category(row), row["sid"])
+    return last_opened
+
+
 def start(db, opts):
     now = clock()
     active = db.execute(
@@ -83,7 +100,13 @@ def start(db, opts):
         raise ValueError("已有进行中的面试，请先继续或结束")
     today = day()
     recent = dict(db.execute("select uid,max(day) from mock_seen group by uid"))
-    blocks, notices = build(questions(db, settings(db)), opts, today, recent)
+    blocks, notices = build(
+        questions(db, settings(db)),
+        opts,
+        today,
+        recent,
+        last_opened=recent_openings(db) if opts.projects else {},
+    )
     sid = db.execute(
         "insert into session(day,kind) values(?,'mock')", (today,)
     ).lastrowid
