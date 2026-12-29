@@ -236,10 +236,14 @@ def test_local_export_only(client, tmp_path):
 
 
 @pytest.mark.parametrize("override,expected", [(None, 73), (25, 25)])
-def test_decision_think_prefix_and_timeout(override, expected):
+@pytest.mark.parametrize(
+    "wrapper",
+    ["<think>第一行\n第二行</think>\n{}", "```json\n{}\n```", "<think>未闭合\n{}"],
+)
+def test_decision_think_prefix_and_timeout(override, expected, wrapper):
     def reply(req):
         assert req.extensions["timeout"]["read"] == expected
-        content = '<think>第一行\n第二行</think>\n{"action":"next","reason":"已覆盖"}'
+        content = wrapper.format('{"action":"next","reason":"已覆盖"}')
         return httpx.Response(
             200, json={"choices": [{"message": {"content": content}}]}
         )

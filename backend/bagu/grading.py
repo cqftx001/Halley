@@ -21,8 +21,45 @@ class Grade(BaseModel):
 
 
 def model_json(text):
-    """Strip model reasoning before validating either local model response."""
-    return json.loads(re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip())
+    """Remove output wrappers without rewriting strings inside a JSON answer."""
+    if not isinstance(text, str):
+        raise TypeError("模型响应不是文本")
+    decoder = json.JSONDecoder()
+    text = text.strip()
+    while text.startswith("<think>"):
+        reasoning, closed, rest = text[7:].partition("</think>")
+        if closed:
+            text = rest.strip()
+            continue
+        # Some local models omit the closing tag. Recover only a complete
+        # final object, never synthesize missing JSON or accept trailing prose.
+        if reasoning.endswith("```"):
+            opening = reasoning.rfind("```", 0, len(reasoning) - 3)
+            if opening >= 0:
+                text = reasoning[opening:]
+                break
+        # Skip examples in the reasoning and inner objects in the final grade.
+        # The input is already stripped, so the object must end at EOF.
+        start = reasoning.rfind("{")
+        while start >= 0:
+            try:
+                result, end = decoder.raw_decode(reasoning, start)
+            except json.JSONDecodeError:
+                pass
+            else:
+                if end == len(reasoning):
+                    return result
+            start = reasoning.rfind("{", 0, start)
+        raise ValueError("模型思考后缺少完整 JSON")
+
+    fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, re.IGNORECASE | re.DOTALL)
+    if fence:
+        text = fence[1]
+    result, end = decoder.raw_decode(text)
+    tail = text[end:].strip()
+    if tail and (not tail.startswith("<think>") or tail.partition("</think>")[2]):
+        raise ValueError("模型输出含多余内容")
+    return result
 
 
 def grade(q, answer, cfg, transport=None, *, attempts: list[str] | None = None):
