@@ -120,7 +120,9 @@ def parse_note(text, category, points, *, project=False, sections=None):
             if not number.startswith(no + "."):
                 raise ValueError(f"{category} 题号异常 {head}")
             key = f"{category}-{number}"
-            source = short = ""
+            source = ""
+            short = []
+            multiline = False
             inline = []
             follow = []
             detail = []
@@ -128,6 +130,8 @@ def parse_note(text, category, points, *, project=False, sections=None):
             for line in body.splitlines():
                 if line.startswith("<a id="):
                     break
+                if line.startswith(("**", "来源：")):
+                    multiline = False
                 if line.startswith("**接回项目"):
                     skip = True
                     continue
@@ -146,18 +150,19 @@ def parse_note(text, category, points, *, project=False, sections=None):
                     ]
                     continue
                 if m := re.match(r"\*\*30 秒版[^*]*\*\*\s*(.*)", line):
-                    short = m[1]
+                    multiline = not m[1].strip()
+                    short = [] if multiline else [m[1]]
                     continue
                 if m := re.match(r"\*\*追问：(.*?)\*\*\s*(.*)", line):
                     follow.append({"q": m[1], "a": m[2]})
                     continue
-                detail.append(line)
+                (short if multiline else detail).append(line)
             cards.append(
                 Card(
                     id=key,
                     title=name,
                     topic=topic,
-                    answer_short=short,
+                    answer_short="\n".join(short),
                     answer_detail="\n".join(detail),
                     points=inline or points.get(key, []),
                     follow_ups=follow,
