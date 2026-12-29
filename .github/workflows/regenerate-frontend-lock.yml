@@ -1,0 +1,29 @@
+name: Regenerate frontend lock on Linux
+on:
+  push:
+    branches: [fix/mock-opening-rotation]
+permissions:
+  contents: read
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+      - name: Resolve all optional packages from the registry
+        run: |
+          rm package-lock.json
+          npm install --package-lock-only --include=optional --no-audit --no-fund --ignore-scripts
+          sha256sum package-lock.json
+          gzip -nc package-lock.json | base64 -w 120 | sed 's/^/LOCKDATA /'
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
