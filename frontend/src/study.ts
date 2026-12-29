@@ -35,6 +35,22 @@ export function calendar(day: string) {
 export function canPractice(q: Card) {
   return !q.paused && !q.reference;
 }
+export function exportCandidates(
+  cards: Card[],
+  tier: string,
+  category: string,
+  onlyMissing = true,
+) {
+  return cards.filter(
+    (q) =>
+      canPractice(q) &&
+      q.answer_short &&
+      q.points.length &&
+      (!onlyMissing || q.mcqs === 0) &&
+      (!tier || q.tier === tier) &&
+      (!category || q.id.split("-")[0] === category),
+  );
+}
 export function nextTier(cards: Card[], cfg: Settings) {
   const active = cards.filter(
     (q) =>

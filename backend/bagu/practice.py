@@ -98,31 +98,37 @@ def choose_mcq(db, uid):
     return r[0] if r else None
 
 
+def sweep_cards(cards, cfg):
+    return sorted(
+        (
+            q
+            for q in cards
+            if can_practice(q)
+            and q["tier"] == "extended"
+            and not q["reps"]
+            and q["points"]
+            and (cfg.projects or not q["project"])
+        ),
+        key=lambda q: -q["freq"],
+    )[:10]
+
+
 def begin(db, body):
     today = day()
     cfg = settings(db)
-    pool = {q["uid"]: q for q in questions(db, cfg) if can_practice(q)}
+    cards = questions(db, cfg)
     if body.kind == "daily":
         existing = db.execute(
             "select id from session where day=? and kind='daily'", (today,)
         ).fetchone()
         if existing:
             return current(db, existing[0])
-        due, fresh = daily(pool.values(), today, cfg)
+        due, fresh = daily(cards, today, cfg)
         selected = due + fresh
     elif body.kind == "sweep":
-        selected = sorted(
-            (
-                q
-                for q in pool.values()
-                if q["tier"] == "extended"
-                and not q["reps"]
-                and q["mcqs"]
-                and (cfg.projects or not q["project"])
-            ),
-            key=lambda q: -q["freq"],
-        )[:10]
+        selected = sweep_cards(cards, cfg)
     else:
+        pool = {q["uid"]: q for q in cards if can_practice(q)}
         selected = [pool[i] for i in dict.fromkeys(body.ids) if i in pool]
     if not selected:
         raise ValueError("此范围暂无可练题目")
@@ -163,8 +169,13 @@ def submit(path, body):
             return saved
         cfg = settings(db)
     # 模型等待期间释放连接。写入时复查轮次、内容版本和学习日。
-    if state["kind"] == "sweep" and body.mode != "mcq":
-        raise ValueError("扫盲区仅支持选择题")
+    if state["kind"] == "sweep":
+        if body.mode not in ("mcq", "points"):
+            raise ValueError("扫盲区仅支持选择题或要点多选")
+        if body.mode != ("mcq" if state["mcq"] else "points"):
+            raise ValueError(
+                "本题请使用选择题" if state["mcq"] else "本题请使用要点多选"
+            )
     if body.mode == "text":
         if not body.answer.strip():
             raise ValueError("回答不能为空")
@@ -261,7 +272,7 @@ def router(path):
     def reveal(turn: int):
         with connect(path, True) as db:
             state, saved = verify(db, Submission(turn=turn, mode="points"))
-            if saved or state["kind"] == "sweep":
+            if saved or (state["kind"] == "sweep" and state["mcq"]):
                 raise ValueError("此轮不可打开要点")
             if state.get("point_review"):
                 return state["point_review"]
@@ -318,18 +329,7 @@ def router(path):
                 started=bool(row),
                 wins=len(wins),
                 weak=stats.summarize(db, cards, today)["weak"],
-                sweep=min(
-                    10,
-                    sum(
-                        1
-                        for q in cards
-                        if can_practice(q)
-                        and q["mcqs"]
-                        and not q["reps"]
-                        and q["tier"] == "extended"
-                        and (cfg.projects or not q["project"])
-                    ),
-                ),
+                sweep=len(sweep_cards(cards, cfg)),
             )
 
     return api

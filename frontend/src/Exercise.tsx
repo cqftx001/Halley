@@ -57,7 +57,7 @@ export function Exercise({
     [error, fail] = useState(""),
     [choice, pick] = useState<number[]>([]);
   const locked = busy || listening;
-  async function switchMode(m: string) {
+  function switchMode(m: string) {
     if (
       locked ||
       result ||
@@ -68,18 +68,29 @@ export function Exercise({
     )
       return;
     fail("");
-    if (m === "points" && !review) {
-      wait(true);
-      try {
-        setReview(await api<PointSet>("turns/" + s.turn + "/points", {}));
-      } catch (e) {
-        fail((e as Error).message);
-        return;
-      } finally {
-        wait(false);
-      }
-    }
     change(m);
+  }
+  // 切换作答方式不算查看要点，只有主动显示才会影响本轮计分。
+  async function revealPoints() {
+    if (
+      locked ||
+      result ||
+      flipped ||
+      !q?.points.length ||
+      (s.kind === "sweep" && s.mcq)
+    )
+      return;
+    change("points");
+    fail("");
+    if (review) return;
+    wait(true);
+    try {
+      setReview(await api<PointSet>("turns/" + s.turn + "/points", {}));
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
   }
   async function send(
     value: string,
@@ -132,6 +143,10 @@ export function Exercise({
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.toLowerCase() === "p") {
+        revealPoints();
+        return;
+      }
       if (e.key === " " && mode === "self" && s.kind !== "sweep") {
         e.preventDefault();
         flip(true);
@@ -140,7 +155,6 @@ export function Exercise({
         s: "self",
         m: "mcq",
         t: "text",
-        p: "points",
       };
       if (shortcut[e.key]) switchMode(shortcut[e.key]);
       if (mode === "points" && review) {
@@ -206,7 +220,7 @@ export function Exercise({
           {(
             [
               ["text", "自己回答", "T"],
-              ["points", "要点多选", "P"],
+              ["points", "要点多选", ""],
               ["mcq", "离线选择题", "M"],
               ["self", "翻面自评", "S"],
             ] as const
@@ -223,13 +237,25 @@ export function Exercise({
                   switchMode(k);
                 }}
               >
-                {v} <kbd>{key}</kbd>
+                {v} {key && <kbd>{key}</kbd>}
               </button>
             ))}
         </div>
       )}
       {review && mode === "text" && !result && (
         <p>已查看要点，可以继续练习表达，本轮按识别练习记录。</p>
+      )}
+      {mode === "points" && !review && !result && (
+        <div className="row">
+          <button
+            disabled={locked}
+            onClick={revealPoints}
+            aria-keyshortcuts="P"
+          >
+            {busy ? "正在加载…" : "显示要点"} <kbd>P</kbd>
+          </button>
+          <small>显示后，本轮按识别练习计分。</small>
+        </div>
       )}
       {mode === "points" && review && (
         <PointReview
@@ -243,11 +269,6 @@ export function Exercise({
       )}
       {q.stage >= 3 && mode !== "text" && !result && (
         <p>阶段 3 起需在查看要点前自己回答并通过，才能升级。</p>
-      )}
-      {s.kind === "sweep" && !m && (
-        <p>
-          本题的选择题已停用。<a href="#/">返回今日</a>
-        </p>
       )}
       {error && <p className="bad">{error}</p>}
       {mode === "mcq" && m && (
