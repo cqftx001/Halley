@@ -24,6 +24,7 @@ def model_json(text):
     """Remove output wrappers without rewriting strings inside a JSON answer."""
     if not isinstance(text, str):
         raise TypeError("模型响应不是文本")
+    decoder = json.JSONDecoder()
     text = text.strip()
     while text.startswith("<think>"):
         reasoning, closed, rest = text[7:].partition("</think>")
@@ -37,17 +38,24 @@ def model_json(text):
             if opening >= 0:
                 text = reasoning[opening:]
                 break
-        start = reasoning.find("{")
-        if start < 0:
-            raise ValueError("模型思考后缺少完整 JSON")
-        # Never promote a nested object from a truncated outer response.
-        text = reasoning[start:]
-        break
+        # Skip examples in the reasoning and inner objects in the final grade.
+        # The input is already stripped, so the object must end at EOF.
+        start = reasoning.rfind("{")
+        while start >= 0:
+            try:
+                result, end = decoder.raw_decode(reasoning, start)
+            except json.JSONDecodeError:
+                pass
+            else:
+                if end == len(reasoning):
+                    return result
+            start = reasoning.rfind("{", 0, start)
+        raise ValueError("模型思考后缺少完整 JSON")
 
     fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, re.IGNORECASE | re.DOTALL)
     if fence:
         text = fence[1]
-    result, end = json.JSONDecoder().raw_decode(text)
+    result, end = decoder.raw_decode(text)
     tail = text[end:].strip()
     if tail and (not tail.startswith("<think>") or tail.partition("</think>")[2]):
         raise ValueError("模型输出含多余内容")
