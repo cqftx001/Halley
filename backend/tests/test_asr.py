@@ -1,10 +1,17 @@
 import io
+import subprocess
 import wave
+from threading import Event
 
 import pytest
 from bagu import asr
 from bagu.main import create_app
 from fastapi.testclient import TestClient
+
+
+@pytest.fixture(autouse=True)
+def clean_device(monkeypatch):
+    monkeypatch.setattr(asr, "_gpu_failed", Event())
 
 
 def audio():
@@ -71,7 +78,6 @@ def test_broken_clip(client, monkeypatch):
     [
         ("auto", "ok", "auto"),
         ("auto", "failure", "cpu_fallback"),
-        ("auto", "missing", "cpu_fallback"),
         ("cpu", "ok", "cpu"),
     ],
 )
@@ -86,11 +92,9 @@ def test_gpu_preference_and_clean_fallback(
         cpu = "-ng" in args
         calls.append(cpu)
         output = Path(args[args.index("-of") + 1] + ".txt")
-        if not cpu and outcome == "missing":
-            return
         if not cpu and outcome == "failure":
             output.write_text("半截文本")
-            raise ValueError("GPU 初始化失败")
+            raise asr.ExecutionFailed("GPU 初始化失败")
         assert not output.exists()
         output.write_text("完整文本")
 
@@ -123,7 +127,7 @@ def test_both_engines_fail_once(tmp_path, monkeypatch):
     def fail(args, timeout):
         cpu = "-ng" in args
         calls.append(cpu)
-        raise ValueError("CPU 失败" if cpu else "GPU 失败")
+        raise asr.ExecutionFailed("CPU 失败" if cpu else "GPU 失败")
 
     monkeypatch.setattr(asr, "run", fail)
     with pytest.raises(ValueError, match="CPU"):
@@ -146,3 +150,41 @@ def test_saved_device_works_on_next_request(client, monkeypatch):
     assert (
         client.put("/api/settings", json={"asr_mode": "--unknown"}).status_code == 422
     )
+
+
+@pytest.mark.parametrize("failure", ["timeout", "output", "launch"])
+def test_timeout_or_io_never_retries(tmp_path, monkeypatch, failure):
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+        if failure == "launch":
+            raise OSError("launch failed")
+
+    monkeypatch.setattr(asr.subprocess, "run", run)
+    with pytest.raises(
+        ValueError,
+        match={"timeout": "超时", "output": "读取", "launch": "失败"}[failure],
+    ):
+        asr.recognize(tmp_path, tmp_path / "test.wav")
+    assert len(calls) == 1 and not asr._gpu_failed.is_set()
+
+
+def test_remember_gpu_process_failure(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    attempts = []
+
+    def run(args, **kwargs):
+        attempts.append("-ng" in args)
+        if "-ng" not in args:
+            raise subprocess.CalledProcessError(134, args)
+        Path(args[args.index("-of") + 1] + ".txt").write_text("回退成功")
+
+    monkeypatch.setattr(asr.subprocess, "run", run)
+    wav = tmp_path / "test.wav"
+    assert asr.recognize(tmp_path, wav) == ("回退成功", "cpu_fallback")
+    assert asr.recognize(tmp_path, wav) == ("回退成功", "cpu")
+    assert attempts == [False, True, True]

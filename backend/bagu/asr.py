@@ -7,7 +7,7 @@ import tempfile
 import time
 import wave
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock
 
 from fastapi import APIRouter, UploadFile
 
@@ -17,6 +17,11 @@ from .models import settings
 MAX_BYTES = 16 * 1024 * 1024
 MAX_SECONDS = 120
 lock = Lock()
+_gpu_failed = Event()
+
+
+class ExecutionFailed(ValueError):
+    """The process ran and exited unsuccessfully, rather than timing out."""
 
 
 def binary(name):
@@ -53,7 +58,9 @@ def run(args, timeout, audio=None):
         )
     except subprocess.TimeoutExpired as e:
         raise ValueError("语音处理超时，请缩短录音或直接打字。") from e
-    except (OSError, subprocess.CalledProcessError) as e:
+    except subprocess.CalledProcessError as e:
+        raise ExecutionFailed("本地语音处理失败，请重试或直接打字。") from e
+    except OSError as e:
         raise ValueError("本地语音处理失败，请重试或直接打字。") from e
 
 
@@ -120,12 +127,14 @@ def recognize(base, wav, mode="auto"):
             raise ValueError("未能读取本地转写结果。") from exc
 
     route = mode
-    if mode == "cpu":
+    if mode == "cpu" or _gpu_failed.is_set():
+        route = "cpu"
         text = attempt(True)
     else:
         try:
             text = attempt(False)
-        except ValueError:
+        except ExecutionFailed:
+            _gpu_failed.set()
             route = "cpu_fallback"
             text = attempt(True)
     # A successful silent recording is not a device failure.
