@@ -188,3 +188,25 @@ def test_remember_gpu_process_failure(tmp_path, monkeypatch):
     assert asr.recognize(tmp_path, wav) == ("回退成功", "cpu_fallback")
     assert asr.recognize(tmp_path, wav) == ("回退成功", "cpu")
     assert attempts == [False, True, True]
+
+
+@pytest.mark.parametrize("cpu_result", ["failed", "empty", "timeout"])
+def test_bad_clip_does_not_disable_gpu(tmp_path, monkeypatch, cpu_result):
+    from pathlib import Path
+
+    calls = []
+
+    def run(args, timeout):
+        cpu = "-ng" in args
+        calls.append(cpu)
+        if len(calls) == 1 or (cpu and cpu_result == "failed"):
+            raise asr.ExecutionFailed("处理失败")
+        if cpu and cpu_result == "timeout":
+            raise ValueError("超时")
+        Path(args[args.index("-of") + 1] + ".txt").write_text(" " if cpu else "正常")
+
+    monkeypatch.setattr(asr, "run", run)
+    with pytest.raises(ValueError):
+        asr.recognize(tmp_path, tmp_path / "bad.wav")
+    assert asr.recognize(tmp_path, tmp_path / "next.wav") == ("正常", "auto")
+    assert calls == [False, True, False]
