@@ -44,7 +44,11 @@ def ids(line, project, warnings=None, card_id=""):
             continue
         previous = None
         separator = None
-        for token in re.split(r"([/～~])", span):
+        tokens = re.split(r"([/～~])", span)
+        if not any(resolve(token.strip(), None) for token in tokens[::2]):
+            warn(span or "``")
+            continue
+        for token in tokens:
             if token in ("/", "～", "~"):
                 separator = token
                 continue

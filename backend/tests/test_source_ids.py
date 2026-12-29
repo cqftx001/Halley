@@ -84,3 +84,34 @@ def test_invalid_citation_in_report(tmp_path):
         assert any(
             "Other-7.1" in warning and word in warning for warning in report["warnings"]
         )
+
+
+def test_section_sources_in_real_heading_shape(tmp_path):
+    from bagu.db import connect, migrate
+    from bagu.importer.sync import Batch, sync
+
+    path = tmp_path / "sections.db"
+    migrate(path)
+    batch = Batch(
+        files={
+            "notes/其他/00_测试.md": """## 6. 上一节
+### 6.1 上一题
+说明
+## 7. 自我介绍（合计 6，全是原题）
+来源：`EXP-012-Q01/Q16`、`EXP-014-Q01`、`notes/补充.md`
+说明
+## 8. 下一节
+### 8.1 下一题
+说明""",
+            "topics-detail.md": "- `EXP-012-Q01`（公司）一\n- `EXP-012-Q16`（公司）二\n- `EXP-014-Q01`（公司）三",
+        }
+    )
+    with connect(path, True) as db:
+        r = sync(db, batch)
+        batch.token = r["token"]
+        assert sync(db, batch, True)["section_sources"] == r["section_sources"]
+    (group,) = r["section_sources"]
+    assert group["id"] == "Other-7" and group["freq"] == 2
+    assert len(group["refs"]) == 3
+    assert r["added"] == ["Other-6.1", "Other-8.1"]
+    assert any("Other-7" in w and "notes/补充.md" in w for w in r["warnings"])

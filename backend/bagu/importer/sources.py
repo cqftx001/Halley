@@ -67,7 +67,7 @@ def enrich(cards, files, warnings):
                 continue
             ref = refs[key]
             card.refs.append(ref)
-            if not card.project:
+            if not card.project and "." in card.id:
                 votes[card.id.split(".")[0]].update(anchors[key])
             unit = (
                 re.sub(r"-Q\d+$", "", key) if key.startswith(("EXP-", "WEB-")) else key
@@ -89,5 +89,5 @@ def enrich(cards, files, warnings):
             warnings.append(f"{group} 索引匹配不明确，使用速记合计")
             continue
         for card in cards:
-            if card.id.split(".")[0] == group:
+            if "." in card.id and card.id.split(".")[0] == group:
                 card.topic_total = int(totals[matches[0][0]])
