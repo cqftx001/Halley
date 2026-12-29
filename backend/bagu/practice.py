@@ -27,7 +27,7 @@ class Submission(BaseModel):
 
 def lookup(db, sid):
     s = db.execute("select * from session where id=?", (sid,)).fetchone()
-    if not s or s["day"] != day():
+    if not s or s["kind"] == "mock" or s["day"] != day():
         raise ValueError("题单已过期，请回到今日页")
     return s
 
