@@ -136,12 +136,13 @@ def recognize(base, wav, mode="auto"):
         try:
             text = attempt(False)
         except ExecutionFailed:
-            _gpu_failed.set()
             route = "cpu_fallback"
             text = attempt(True)
     # A successful silent recording is not a device failure.
     if not text:
         raise ValueError("未识别到语音，请重试或继续打字。")
+    if route == "cpu_fallback":
+        _gpu_failed.set()
     return text, route
 
 
