@@ -114,7 +114,7 @@ def parse_note(text, category, points, *, project=False):
                 if skip or line.strip() == "---":
                     continue
                 if line.startswith("来源："):
-                    source = line[3:]
+                    source = "、".join(filter(None, [source, line[3:]]))
                     continue
                 if line.startswith("**得分点：**"):
                     inline = [
