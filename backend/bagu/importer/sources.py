@@ -49,13 +49,21 @@ def parse_sources(detail, patterns, warnings=None):
         remember(item, meta)
         if anchor:
             anchors[key].add(anchor)
+    # The project summary already includes later increments. Only the first
+    # summary row supersedes the detail row. Duplicates within a file still warn.
+    details = {}
     for k, n, t in re.findall(
         r"^\| `(P\d\d)`[^|]*\|\s*(\d+)\s*\|([^|]+)",
         patterns.split("\n## 二")[0],
         re.MULTILINE,
     ):
         key = "ML-BYTE-" + k
+        if 1 <= int(k[1:]) <= 17 and key in metadata and metadata[key] is not None:
+            details[key] = refs.pop(key)
         remember({"id": key, "company": "字节", "count": int(n), "text": t.strip()})
+    for key, original in details.items():
+        refs[key]["detail_text"] = original["text"]
+        refs[key]["month"] = original["month"]
     return refs, anchors
 
 

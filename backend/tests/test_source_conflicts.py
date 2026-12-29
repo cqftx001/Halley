@@ -35,9 +35,10 @@ def test_project_pattern_collision_and_repeated_pattern():
         "| `P01` 题 | 7 | 替换 |\n| `P02` 题 | 1 | 首条 |\n| `P02` 题 | 4 | 次条 |",
         warnings,
     )
-    assert refs["ML-BYTE-P01"]["count"] == 5
+    assert refs["ML-BYTE-P01"]["count"] == 7
+    assert refs["ML-BYTE-P01"]["detail_text"] == "原题"
     assert refs["ML-BYTE-P02"]["text"] == "首条"
-    assert [w.split()[0] for w in warnings] == ["ML-BYTE-P01", "ML-BYTE-P02"]
+    assert [w.split()[0] for w in warnings] == ["ML-BYTE-P02"]
 
 
 def test_conflict_warns_in_preview_and_apply(tmp_path):
@@ -58,3 +59,14 @@ def test_conflict_warns_in_preview_and_apply(tmp_path):
         card = questions(db, Settings())[0]
         assert card["freq"] == 3 and len(card["refs"]) == 2
         assert card["refs"][0]["text"] == "第一条"
+
+
+def test_rollup_precedence_is_limited_to_project_patterns():
+    detail = "\n".join(f"- `ML-BYTE-P{i:02}`（字节，54 篇）原题" for i in range(1, 19))
+    rows = "\n".join(f"| `P{i:02}` 题 | 55 | 汇总 |" for i in range(1, 19))
+    warnings = []
+    refs, _ = parse_sources(detail, rows, warnings)
+    assert all(refs[f"ML-BYTE-P{i:02}"]["count"] == 55 for i in range(1, 18))
+    assert refs["ML-BYTE-P18"]["count"] == 54
+    assert len(warnings) == 1 and "P18" in warnings[0]
+    assert parse_sources(detail, "", [])[0]["ML-BYTE-P01"]["count"] == 54

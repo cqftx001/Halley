@@ -114,4 +114,15 @@ def test_section_sources_in_real_heading_shape(tmp_path):
     assert group["id"] == "Other-7" and group["freq"] == 2
     assert len(group["refs"]) == 3
     assert r["added"] == ["Other-6.1", "Other-8.1"]
-    assert any("Other-7" in w and "notes/补充.md" in w for w in r["warnings"])
+    assert not any("notes/补充.md" in w for w in r["warnings"])
+
+
+def test_markdown_paths_only_suppress_path_warnings():
+    warnings = []
+    assert ids(
+        "`Plan.md`、`notes/分布式/笔记.md#标题`、`EXP-002-Q01/Q02`、`坏编号`",
+        False,
+        warnings,
+        "JVM-2.8",
+    ) == ["EXP-002-Q01", "EXP-002-Q02"]
+    assert warnings == ["JVM-2.8 无法解析来源 ID：坏编号"]
