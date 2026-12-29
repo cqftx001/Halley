@@ -4,9 +4,23 @@ from collections import Counter, defaultdict
 from .source_ids import ids
 
 
-def parse_sources(detail, patterns):
+def parse_sources(detail, patterns, warnings=None):
     refs = {}
     anchors = defaultdict(set)
+    metadata = {}
+    warned = set()
+
+    def remember(item, meta=None):
+        key = item["id"]
+        if key not in refs:
+            refs[key] = item
+            metadata[key] = meta
+            return
+        conflict = refs[key] != item or (meta is not None and metadata[key] != meta)
+        if conflict and warnings is not None and key not in warned:
+            warned.add(key)
+            warnings.append(f"{key} 来源冲突，已保留第一条记录")
+
     anchor = None
     for line in detail.splitlines():
         if m := re.match(r'<a id="([^"]+)"', line):
@@ -32,9 +46,7 @@ def parse_sources(detail, patterns):
             "text": text,
             "month": month[0] if month else "",
         }
-        if key in refs and refs[key] != item:
-            raise ValueError(f"{key} 来源冲突")
-        refs[key] = item
+        remember(item, meta)
         if anchor:
             anchors[key].add(anchor)
     for k, n, t in re.findall(
@@ -43,13 +55,15 @@ def parse_sources(detail, patterns):
         re.MULTILINE,
     ):
         key = "ML-BYTE-" + k
-        refs[key] = {"id": key, "company": "字节", "count": int(n), "text": t.strip()}
+        remember({"id": key, "company": "字节", "count": int(n), "text": t.strip()})
     return refs, anchors
 
 
 def enrich(cards, files, warnings):
     refs, anchors = parse_sources(
-        files.get("topics-detail.md", ""), files.get("project-questions.md", "")
+        files.get("topics-detail.md", ""),
+        files.get("project-questions.md", ""),
+        warnings,
     )
     table = (
         files.get("topics.md", "")
