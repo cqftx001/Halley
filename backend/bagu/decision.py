@@ -4,6 +4,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from .db import dump
+from .grading import model_json
 
 
 class Decision(BaseModel):
@@ -20,7 +21,8 @@ def choose(main, question, answer, result, pool, asked, depth, cfg, transport=No
 
     if depth >= 2 or not available:
         return next_question("已到追问上限" if depth >= 2 else "没有更多追问")
-    if result.get("score") is not None and cfg.model:
+    fallback = None
+    if result.get("score") is not None and cfg.model.strip():
         payload = {
             "主问题": main["title"],
             "本轮问题": question["title"],
@@ -30,7 +32,9 @@ def choose(main, question, answer, result, pool, asked, depth, cfg, transport=No
         }
         try:
             with httpx.Client(
-                timeout=min(cfg.timeout, 12), trust_env=False, transport=transport
+                timeout=cfg.decision_timeout or cfg.timeout,
+                trust_env=False,
+                transport=transport,
             ) as client:
                 response = client.post(
                     "http://127.0.0.1:11434/v1/chat/completions",
@@ -48,22 +52,36 @@ def choose(main, question, answer, result, pool, asked, depth, cfg, transport=No
                     },
                 )
                 response.raise_for_status()
-                decision = Decision.model_validate_json(
-                    response.json()["choices"][0]["message"]["content"]
-                )
-                if (
-                    decision.action == "follow_up"
-                    and any(q["id"] == decision.question_id for q in available)
-                ) or (decision.action == "next" and not decision.question_id):
+                message = response.json()["choices"][0]["message"]["content"]
+                decision = Decision.model_validate(model_json(message))
+                if decision.action == "next":
+                    if not decision.question_id:
+                        return {**decision.model_dump(), "by": "model"}
+                    fallback = "换题时返回了追问编号"
+                elif decision.question_id in asked:
+                    fallback = "追问编号已问过"
+                elif not any(q["id"] == decision.question_id for q in available):
+                    fallback = "追问编号不在候选池"
+                else:
                     return {**decision.model_dump(), "by": "model"}
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-            pass
+        except httpx.TimeoutException:
+            fallback = "模型请求超时"
+        except httpx.HTTPStatusError as exc:
+            fallback = f"模型服务错误（{exc.response.status_code}）"
+        except httpx.HTTPError:
+            fallback = "无法连接本机模型"
+        except (ValueError, KeyError, IndexError, TypeError):
+            fallback = "模型输出格式错误"
     if not result.get("passed"):
-        return next_question("本轮未通过或仅练习，进入下一题")
-    best = max(available, key=lambda q: q["freq"])
-    return {
-        "action": "follow_up",
-        "question_id": best["id"],
-        "reason": "优先追问来源频次较高的题目",
-        "by": "rule",
-    }
+        rule = next_question("本轮未通过或仅练习，进入下一题")
+    else:
+        best = max(available, key=lambda q: q["freq"])
+        rule = {
+            "action": "follow_up",
+            "question_id": best["id"],
+            "reason": "优先追问来源频次较高的题目",
+            "by": "rule",
+        }
+    if fallback:
+        rule["fallback_reason"] = fallback
+    return rule

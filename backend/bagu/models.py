@@ -61,6 +61,7 @@ class Settings(BaseModel):
     )
     asr_mode: Literal["auto", "cpu"] = "auto"
     model: str = Field("qwen4:35b-a3b-nvfp4", max_length=120)
+    decision_timeout: int | None = Field(None, ge=1, le=300)
     timeout: int = Field(60, ge=1, le=300)
     threshold: float = Field(0.7, gt=0, le=1)
 

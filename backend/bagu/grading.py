@@ -20,6 +20,11 @@ class Grade(BaseModel):
     comment: str
 
 
+def model_json(text):
+    """Strip model reasoning before validating either local model response."""
+    return json.loads(re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip())
+
+
 def grade(q, answer, cfg, transport=None, *, attempts: list[str] | None = None):
     # Diagnostics observe validation outcomes, never prompts or model responses.
     if attempts is None:
@@ -65,9 +70,7 @@ def grade(q, answer, cfg, transport=None, *, attempts: list[str] | None = None):
                 r.raise_for_status()
                 text = r.json()["choices"][0]["message"]["content"]
                 invalid = "invalid_json"
-                decoded = json.loads(
-                    re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-                )
+                decoded = model_json(text)
                 invalid = "invalid_grade"
                 g = Grade.model_validate(decoded)
                 g.points.sort(key=lambda p: p.index)
