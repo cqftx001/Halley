@@ -66,7 +66,6 @@ def test_rollup_precedence_is_limited_to_project_patterns():
     rows = "\n".join(f"| `P{i:02}` 题 | 55 | 汇总 |" for i in range(1, 19))
     warnings = []
     refs, _ = parse_sources(detail, rows, warnings)
-    assert all(refs[f"ML-BYTE-P{i:02}"]["count"] == 55 for i in range(1, 18))
-    assert refs["ML-BYTE-P18"]["count"] == 54
-    assert len(warnings) == 1 and "P18" in warnings[0]
+    assert all(refs[f"ML-BYTE-P{i:02}"]["count"] == 55 for i in range(1, 19))
+    assert not warnings
     assert parse_sources(detail, "", [])[0]["ML-BYTE-P01"]["count"] == 54

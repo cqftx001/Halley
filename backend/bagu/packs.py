@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, StrictInt, ValidationError, model_validat
 
 from .bank import questions
 from .db import connect, dump
-from .models import settings
+from .models import can_practice, settings
 
 
 class Distractor(BaseModel):
@@ -66,7 +66,7 @@ def router(path):
                 q
                 for q in questions(db, settings(db))
                 if q["uid"] in body.ids
-                and not q["paused"]
+                and can_practice(q)
                 and q["points"]
                 and q["answer_short"]
             ]
@@ -123,7 +123,7 @@ def router(path):
                         "select body from question where uid=? and version=? and code=? and active=1",
                         (uid, version, code),
                     ).fetchone()
-                    if not q or json.loads(q[0])["paused"]:
+                    if not q or not can_practice(json.loads(q[0])):
                         raise ValueError("题目已变更或停用")
                     if {m.type for m in pair.mcqs} != {"single", "multiple"}:
                         raise ValueError("需各一道单选和多选")

@@ -179,7 +179,9 @@ function Setup({ config }: Props) {
             </label>
           </div>
           {projects && (
-            <small>项目约占 40%，依据字节项目追问模式与简历考点选取。</small>
+            <small>
+              项目约占 40%，依据字节、腾讯、百度的项目追问模式与简历考点选取。
+            </small>
           )}
           <div className="row">
             <button disabled={busy || !rows || !scope.length} onClick={begin}>

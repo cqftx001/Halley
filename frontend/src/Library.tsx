@@ -1,3 +1,4 @@
+import { canPractice } from "./study";
 import { useState, useEffect } from "react";
 import { api, download, labels, tiers, type Card, type Props } from "./api";
 type Report = {
@@ -292,7 +293,7 @@ export function Bank({
   const visible = cards
     .filter(
       (q) =>
-        (!drill || !q.paused) &&
+        (!drill || canPractice(q)) &&
         (!cat || cat === category(q)) &&
         (!tier || tier === q.tier) &&
         (!company || q.freq_by_company[company] > 0) &&
@@ -303,9 +304,11 @@ export function Bank({
               ? q.last_pass === 0
               : only === "project"
                 ? q.project
-                : only === "paused"
-                  ? q.paused
-                  : q.level === Number(only))) &&
+                : only === "reference"
+                  ? q.reference
+                  : only === "paused"
+                    ? q.paused
+                    : q.level === Number(only))) &&
         [q.id, q.title, q.topic]
           .join(" ")
           .toLowerCase()
@@ -370,6 +373,7 @@ export function Bank({
           <option value="new">未学</option>
           <option value="wrong">错题</option>
           <option value="project">项目题</option>
+          {!drill && <option value="reference">只读参考</option>}
           {!drill && <option value="paused">暂时停用</option>}
           {[0, 1, 2, 3].map((n) => (
             <option key={n} value={n}>
@@ -390,11 +394,11 @@ export function Bank({
           <option value="due">按复习日期</option>
         </select>
         <button
-          disabled={!visible.some((q) => !q.paused)}
+          disabled={!visible.some(canPractice)}
           onClick={() =>
             start(
               visible
-                .filter((q) => !q.paused)
+                .filter(canPractice)
                 .slice(0, 20)
                 .map((q) => q.uid),
             )
@@ -423,16 +427,15 @@ export function Bank({
                 <td>
                   <button className="link">{q.title}</button>
                   <small>
-                    {q.id} · {q.topic} {q.paused ? " · 已停用" : ""}
+                    {q.id} · {q.topic} {q.reference && " · 只读参考"}{" "}
+                    {q.paused ? " · 已停用" : ""}
                   </small>
                 </td>
                 <td>
                   <span className={q.tier}>{labels[q.tier]}</span>
                 </td>
                 <td>{q.freq}</td>
-                <td>
-                  L{q.level} / {q.stage}
-                </td>
+                <td>{q.reference ? "—" : "L" + q.level + " / " + q.stage}</td>
                 <td>{q.due || "未安排"}</td>
               </tr>
             ))}
@@ -450,6 +453,7 @@ export function Bank({
               关闭
             </button>
             <h2>{selected.title}</h2>
+            {selected.reference && <p>只读参考，不参加复习或模拟面试。</p>}
             {selected.warning && <p>{selected.warning}</p>}
             <p>
               {Object.entries(selected.freq_by_company)
@@ -463,7 +467,7 @@ export function Bank({
               已练 {selected.reps} 次 · 错误 {selected.lapses} 次
             </p>
             <button
-              disabled={selected.paused}
+              disabled={!canPractice(selected)}
               onClick={() => start([selected.uid])}
             >
               练习本题
@@ -480,7 +484,7 @@ export function Packs({ cards, notify, reload }: Props) {
     [report, show] = useState<string[]>([]);
   const available = cards.filter(
     (q) =>
-      !q.paused &&
+      canPractice(q) &&
       q.answer_short &&
       q.points.length &&
       (!tier || q.tier === tier) &&

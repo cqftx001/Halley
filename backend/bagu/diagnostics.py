@@ -74,6 +74,7 @@ def library_samples(db):
     rows = db.execute("""
         SELECT body FROM question
         WHERE active=1 AND json_extract(body,'$.paused')=0
+          AND coalesce(json_extract(body,'$.reference'),0)=0
           AND json_array_length(body,'$.points')=5
           AND length(trim(json_extract(body,'$.answer_short')))>0
         ORDER BY length(json_extract(body,'$.answer_short')),code

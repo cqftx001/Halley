@@ -32,10 +32,15 @@ export function calendar(day: string) {
     new Date(first + i * 86400000).toISOString().slice(0, 10),
   );
 }
+export function canPractice(q: Card) {
+  return !q.paused && !q.reference;
+}
 export function nextTier(cards: Card[], cfg: Settings) {
   const active = cards.filter(
     (q) =>
-      !q.paused && (!q.project || cfg.projects) && cfg.tiers.includes(q.tier),
+      canPractice(q) &&
+      (!q.project || cfg.projects) &&
+      cfg.tiers.includes(q.tier),
   );
   if (!active.length || active.some((q) => q.level === 0)) return;
   if (!cfg.tiers.includes("common")) return "common";

@@ -52,15 +52,17 @@ def parse_sources(detail, patterns, warnings=None):
     # The project summary already includes later increments. Only the first
     # summary row supersedes the detail row. Duplicates within a file still warn.
     details = {}
-    for k, n, t in re.findall(
-        r"^\| `(P\d\d)`[^|]*\|\s*(\d+)\s*\|([^|]+)",
+    for prefix, k, n, t in re.findall(
+        r"^\|\s*`(?:(ML-BYTE|TX|BD)-)?(P\d{2,})`[^|]*\|\s*(\d+)\s*\|([^|]+)",
         patterns.split("\n## 二")[0],
         re.MULTILINE,
     ):
-        key = "ML-BYTE-" + k
-        if 1 <= int(k[1:]) <= 17 and key in metadata and metadata[key] is not None:
+        prefix = prefix or "ML-BYTE"
+        company = {"ML-BYTE": "字节", "TX": "腾讯", "BD": "百度"}[prefix]
+        key = f"{prefix}-{k}"
+        if metadata.get(key) is not None:
             details[key] = refs.pop(key)
-        remember({"id": key, "company": "字节", "count": int(n), "text": t.strip()})
+        remember({"id": key, "company": company, "count": int(n), "text": t.strip()})
     for key, original in details.items():
         refs[key]["detail_text"] = original["text"]
         refs[key]["month"] = original["month"]

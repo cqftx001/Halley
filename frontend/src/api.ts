@@ -32,6 +32,7 @@ export type Card = {
   points: string[];
   project: boolean;
   paused: boolean;
+  reference?: boolean;
   warning: string;
   planned: boolean;
   tier: Tier;
