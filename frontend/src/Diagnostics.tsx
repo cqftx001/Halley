@@ -5,7 +5,9 @@ import { Voice, type Transcript } from "./Voice";
 type Sample = {
   number: number;
   title: string;
-  expected: boolean;
+  expected: boolean | null;
+  point_count: number;
+  answer_chars: number;
   passed: boolean | null;
   score: number | null;
   attempts: string[];
@@ -55,7 +57,14 @@ export function Diagnostics({
   const [clips, setClips] = useState<Record<number, Transcript>>({}),
     [target, select] = useState(30),
     [busy, capture] = useState(false);
+  const [counts, setCounts] = useState<{ fixed: number; library: number }>();
   const cancel = useRef(false);
+  useEffect(() => {
+    api<{ fixed: number; library: number }>("diagnostics/samples")
+      .then(setCounts)
+      .catch((e) => notify(e.message));
+  }, []);
+  const total = counts ? counts.fixed + counts.library : 0;
   useEffect(
     () => () => {
       cancel.current = true;
@@ -67,14 +76,15 @@ export function Diagnostics({
     config.timeout !== draft.timeout ||
     config.threshold !== draft.threshold;
   const valid = rows.filter((r) => r.passed !== null);
-  const matches = valid.filter((r) => r.passed === r.expected).length;
+  const labeled = valid.filter((r) => r.expected !== null);
+  const matches = labeled.filter((r) => r.passed === r.expected).length;
   const first = rows[0];
   async function run() {
     cancel.current = false;
     setRows([]);
     notify("");
     try {
-      for (let i = 1; i <= 5; i++) {
+      for (let i = 1; i <= total; i++) {
         setProgress(i);
         const r = await api<Sample>("diagnostics/grade/" + i, {});
         if (
@@ -104,7 +114,10 @@ export function Diagnostics({
   return (
     <section className="diagnostics">
       <h2>本机模型实测</h2>
-      <p>用独立样题测试，不读取题库，不影响复习进度。结果仅保留在本页。</p>
+      <p>
+        5 道固定样题用于核对判分，另从本地题库只读抽取最多 3
+        道五得分点题，用原题短答测耗时。测试不写入学习记录。
+      </p>
       <h3>文字判分</h3>
       <small>
         {config.model || "尚未选择本地模型"} · 超时 {config.timeout} 秒 ·
@@ -114,10 +127,16 @@ export function Diagnostics({
       <div className="row">
         <button
           type="button"
-          disabled={busy || !!progress || changed || !config.model.trim()}
+          disabled={
+            !counts || busy || !!progress || changed || !config.model.trim()
+          }
           onClick={run}
         >
-          {progress ? "正在判第 " + progress + " / 5 题…" : "测试 5 道样题"}
+          {progress
+            ? "正在判第 " + progress + " / " + total + " 题…"
+            : counts
+              ? "测试 " + total + " 道样题"
+              : "读取样题…"}
         </button>
         {!!progress && (
           <button
@@ -136,8 +155,8 @@ export function Diagnostics({
         <>
           <p className="row">
             {first.model} · 有效结果 {valid.length}/{rows.length}{" "}
-            {valid.length > 0 &&
-              " · 与预期一致 " + matches + "/" + valid.length}
+            {labeled.length > 0 &&
+              " · 固定样题与预期一致 " + matches + "/" + labeled.length}
           </p>
           <small>
             首题可能包含模型加载时间。耗时含格式重试，连接失败不计为评分。
@@ -149,7 +168,10 @@ export function Diagnostics({
                   {r.number}　{r.title}
                 </b>
                 <small>
-                  预期{verdict(r.expected)} ·{" "}
+                  {r.expected === null
+                    ? "仅测耗时"
+                    : "预期" + verdict(r.expected)}{" "}
+                  · {r.point_count} 个得分点 · {r.answer_chars} 字 ·{" "}
                   {r.passed === null
                     ? r.message
                     : "实际" +
@@ -160,7 +182,14 @@ export function Diagnostics({
                   {r.attempts.length > 1 ? " · 已重试一次" : ""}
                 </small>
               </div>
-              <strong className={r.passed !== r.expected ? "bad" : ""}>
+              <strong
+                className={
+                  r.passed === null ||
+                  (r.expected !== null && r.passed !== r.expected)
+                    ? "bad"
+                    : ""
+                }
+              >
                 {r.passed === null ? "无评分" : duration(r.duration_ms)}
               </strong>
             </div>

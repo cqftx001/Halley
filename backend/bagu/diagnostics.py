@@ -1,5 +1,6 @@
-"""Local calibration on fixed examples. No questions, attempts or model output are saved."""
+"""Local calibration on fixed examples and optional read-only library samples. No questions, attempts or model output are saved."""
 
+import json
 from threading import Lock
 from time import monotonic
 
@@ -58,8 +59,6 @@ lock = Lock()
 def probe(number, cfg, transport=None):
     if not 1 <= number <= len(CASES):
         raise ValueError("无效的样题编号")
-    if not cfg.model.strip():
-        raise ValueError("请先在设置中选择本地模型")
     title, points, answer, expected = CASES[number - 1]
     q = {
         "title": title,
@@ -67,6 +66,38 @@ def probe(number, cfg, transport=None):
         "points": points,
         "planned": number == 5,
     }
+    return measure(number, cfg, title, q, answer, expected, transport)
+
+
+def library_samples(db):
+    """Use short-answer length quartiles to avoid benchmarking only tiny answers."""
+    rows = db.execute("""
+        SELECT body FROM question
+        WHERE active=1 AND json_extract(body,'$.paused')=0
+          AND json_array_length(body,'$.points')=5
+          AND length(trim(json_extract(body,'$.answer_short')))>0
+        ORDER BY length(json_extract(body,'$.answer_short')),code
+    """).fetchall()
+    n = len(rows)
+    indices = range(n) if n < 3 else (n * k // 4 for k in (1, 2, 3))
+    return [json.loads(rows[i][0]) for i in indices]
+
+
+def library_probe(number, cfg, samples, transport=None):
+    index = number - len(CASES) - 1
+    if not 0 <= index < len(samples):
+        raise ValueError("此样题不可用，请刷新题库后再试")
+    q = samples[index]
+    # These natural-length answers have no human labels. Do not count them
+    # in calibration accuracy, or return the user's question or answer text.
+    return measure(
+        number, cfg, "题库 " + q["id"], q, q["answer_short"], None, transport
+    )
+
+
+def measure(number, cfg, title, q, answer, expected, transport):
+    if not cfg.model.strip():
+        raise ValueError("请先在设置中选择本地模型")
     attempts = []
     start = monotonic()
     try:
@@ -78,6 +109,8 @@ def probe(number, cfg, transport=None):
     elapsed = round((monotonic() - start) * 1000)
     return {
         "number": number,
+        "point_count": len(q["points"]),
+        "answer_chars": len(answer),
         "title": title,
         "expected": expected,
         "passed": result.get("passed"),
@@ -94,13 +127,21 @@ def probe(number, cfg, transport=None):
 def router(path):
     api = APIRouter(prefix="/api/diagnostics")
 
+    @api.get("/samples")
+    def samples():
+        with connect(path) as db:
+            return {"fixed": len(CASES), "library": len(library_samples(db))}
+
     @api.post("/grade/{number}")
     def check(number: int):
         with connect(path) as db:
             cfg = settings(db)
+            extra = library_samples(db) if number > len(CASES) else []
         if not lock.acquire(blocking=False):
             raise ValueError("正在测试其他样题，请稍后再试")
         try:
+            if number > len(CASES):
+                return library_probe(number, cfg, extra)
             return probe(number, cfg)
         finally:
             lock.release()
