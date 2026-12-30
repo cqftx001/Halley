@@ -163,10 +163,13 @@ def router(path):
     def export(sid: int):
         with connect(path) as db:
             s = completed(db, sid)
+            number = db.execute(
+                "select count(*) from mock where sid<=?", (sid,)
+            ).fetchone()[0]
         folder = path.parent / "exports"
         if folder.is_symlink():
             raise ValueError("导出目录不能是符号链接")
-        dest = folder / f"{s['day']}-综合-面试复盘第{sid}场.md"
+        dest = folder / f"{s['day']}-综合-面试复盘第{number}场.md"
         content = markdown(s)
         try:
             folder.mkdir(exist_ok=True)

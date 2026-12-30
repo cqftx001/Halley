@@ -328,3 +328,47 @@ def test_project_openings_rotate_after_seen_window(client, monkeypatch):
         assert len(s["topics"]) == 2
         client.post(f"/api/mock/{s['sid']}/end").raise_for_status()
     assert openings == ["Polaris-1.1", "SH-1.1", "Polaris-1.1", "SH-1.1"]
+
+
+def test_project_topic_names_only_in_paper(client):
+    sample = cards(2)
+    for q, project in zip(sample, ["Polaris", "SH"], strict=True):
+        q.update(
+            id=project + "-1.1",
+            project=True,
+            topic="项目介绍与动机",
+            refs=[{"id": "TX-P01", "company": "腾讯", "text": "介绍", "count": 1}],
+        )
+    add(client, sample)
+    s = client.post("/api/mock", json={"projects": True}).raise_for_status().json()
+    assert s["topics"] == ["Polaris · 项目介绍与动机", "Aquarius · 项目介绍与动机"]
+    assert client.get(f"/api/mock/{s['sid']}").json()["topics"] == s["topics"]
+    assert all(
+        q["topic"] == "项目介绍与动机" for q in client.get("/api/questions").json()
+    )
+
+
+def test_export_numbers_only_interviews(client):
+    add(client, cards(3))
+
+    def drill():
+        client.post(
+            "/api/sessions", json={"kind": "drill", "ids": [1]}
+        ).raise_for_status()
+
+    for _ in range(8):
+        drill()
+    first = start(client)
+    assert first["sid"] == 9
+    client.post(f"/api/mock/{first['sid']}/end").raise_for_status()
+    drill()
+    second = start(client)
+    client.post(f"/api/mock/{second['sid']}/end").raise_for_status()
+    assert [r["number"] for r in client.get("/api/mock").json()] == [2, 1]
+    for s, n in [(second, 2), (first, 1), (first, 1)]:
+        file = (
+            client.post(f"/api/mock/{s['sid']}/export")
+            .raise_for_status()
+            .json()["file"]
+        )
+        assert file.endswith(f"面试复盘第{n}场.md")

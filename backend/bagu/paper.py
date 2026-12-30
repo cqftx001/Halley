@@ -55,6 +55,7 @@ def snapshot(q):
             "uid",
             "version",
             "topic",
+            "project",
             "title",
             "points",
             "answer_short",
@@ -109,11 +110,21 @@ def build(cards, opts, today, last_seen, *, last_opened=None, rng=None):
     project_count = round(target * opts.project_ratio) if opts.projects else 0
     chosen = []
     projects = candidates[True]
+    introductions = {}
     if project_count:
-        # Rotate by project, then keep the most frequent eligible P01 within it.
+        # 各项目保留一道符合层级和七天去重条件的介绍题。
+        for key in projects:
+            for q in groups[key]:
+                if intro(q):
+                    introductions.setdefault(category(q), q)
+        # P01 近期已问过时，只在剩余候选中找同一介绍章节的其他题。
+        for key in projects:
+            main = groups[key][0]
+            if main["topic"].startswith("项目介绍"):
+                introductions.setdefault(category(main), main)
         last_opened = last_opened or {}
         first = min(
-            (q for key in projects for q in groups[key] if intro(q)),
+            introductions.values(),
             key=lambda q: (last_opened.get(category(q), 0), -q["freq"], q["id"]),
             default=None,
         )
@@ -121,14 +132,19 @@ def build(cards, opts, today, last_seen, *, last_opened=None, rng=None):
             key = first["id"].split(".")[0]
             chosen.append(block(first, groups[key]))
             del projects[key]
+            del introductions[category(first)]
 
     def draw(options, count):
         result = []
         for _ in range(min(count, len(options))):
             key = rng.choices(list(options), weights=list(options.values()))[0]
+            main = groups[key][0]
+            if main["project"]:
+                # 首次抽到另一个项目时先问介绍，深挖题留在候选池。
+                main = introductions.pop(category(main), main)
+                key = main["id"].split(".")[0]
             del options[key]
-            group = groups[key]
-            result.append(block(group[0], group))
+            result.append(block(main, groups[key]))
         return result
 
     chosen += draw(projects, project_count - len(chosen))

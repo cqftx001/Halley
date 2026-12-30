@@ -1,6 +1,6 @@
 import { Diagnostics } from "./Diagnostics";
 import { WeakTopics } from "./Stats";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { api, labels, tiers, type Props, type Settings } from "./api";
 import { calendar, canPractice, nextTier, type Today } from "./study";
 export function Orbit() {
@@ -244,6 +244,16 @@ export function Preferences({ config, notify, reload }: Props) {
     interview: !!config.interview,
     mynotes: !!config.mynotes,
   });
+  const [speech, setSpeech] = useState<{
+    model_path: string;
+    vad_path: string | null;
+    reason: string;
+  }>();
+  useEffect(() => {
+    api<NonNullable<typeof speech>>("asr")
+      .then(setSpeech)
+      .catch((e) => notify(e.message));
+  }, [notify]);
   const [models, found] = useState<string[]>([]);
   const [v, set] = useState(config),
     [intervals, edit] = useState(config.intervals.join(", "));
@@ -439,6 +449,13 @@ export function Preferences({ config, notify, reload }: Props) {
           保存后从下一段录音开始生效。自动模式允许 Whisper 使用
           GPU，实际设备由本机运行环境决定。
         </p>
+        {speech && (
+          <div className="path">
+            <div>Whisper · {speech.model_path}</div>
+            <div>VAD · {speech.vad_path ?? "未启用"}</div>
+            {speech.reason && <small>{speech.reason}</small>}
+          </div>
+        )}
         <label>
           Ollama 模型名称
           <input

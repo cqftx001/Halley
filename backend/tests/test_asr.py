@@ -210,3 +210,44 @@ def test_bad_clip_does_not_disable_gpu(tmp_path, monkeypatch, cpu_result):
         asr.recognize(tmp_path, tmp_path / "bad.wav")
     assert asr.recognize(tmp_path, tmp_path / "next.wav") == ("正常", "auto")
     assert calls == [False, True, False]
+
+
+def test_isolated_data_uses_repository_models(tmp_path, monkeypatch):
+    monkeypatch.setenv("HALLEY_DATA", str(tmp_path))
+    monkeypatch.delenv("HALLEY_MODELS", raising=False)
+    monkeypatch.delenv("HALLEY_WHISPER_MODEL", raising=False)
+    with TestClient(create_app(tmp_path / "db")) as client:
+        status = client.get("/api/asr").json()
+    assert status["model_path"] == str(asr.ROOT / "data/models/ggml-large-v3-turbo.bin")
+
+
+def test_model_directory_for_whisper_and_vad(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    models = tmp_path / "custom"
+    models.mkdir()
+    whisper = models / "ggml-large-v3-turbo.bin"
+    vad = models / "ggml-silero-v5.1.2.bin"
+    whisper.touch()
+    monkeypatch.setenv("HALLEY_MODELS", str(models))
+    monkeypatch.delenv("HALLEY_WHISPER_MODEL", raising=False)
+    monkeypatch.setattr(asr, "binary", lambda name: name)
+    with TestClient(create_app(tmp_path / "other" / "db")) as c:
+        status = c.get("/api/asr").json()
+        assert status["ready"] and status["model_path"] == str(whisper)
+        assert status["vad_path"] is None
+        vad.touch()
+        override = tmp_path / "alternate.bin"
+        override.touch()
+        monkeypatch.setenv("HALLEY_WHISPER_MODEL", str(override))
+        status = c.get("/api/asr").json()
+        assert status["model_path"] == str(override) and status["vad_path"] == str(vad)
+
+        def run(args, timeout):
+            assert args[args.index("-m") + 1] == str(override)
+            assert args[args.index("-vm") + 1] == str(vad)
+            Path(args[args.index("-of") + 1] + ".txt").write_text("语音")
+
+        monkeypatch.setattr(asr, "run", run)
+        monkeypatch.setattr(asr, "convert", lambda data, wav: 800)
+        assert c.post("/api/asr", files={"audio": audio()}).json()["text"] == "语音"

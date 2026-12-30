@@ -110,13 +110,50 @@ def test_pack(client):
         "/api/packs/mcq/import", json={"pack_id": pack["pack_id"], "items": items}
     ).json()
     assert len(r["errors"]) == 5 and len(r["accepted"]) == 1
-    for selected, passed in [([0], True), ([0], False), ([2, 0], True)]:
+    for texts, passed in [("甲", True), ("甲", False), ("丙甲", True)]:
         s = client.post("/api/sessions", json={"kind": "drill", "ids": [1]}).json()
+        selected = [s["mcq"]["options"].index(t) for t in texts]
         r = client.post(
             "/api/attempts",
             json={"turn": s["turn"], "mode": "mcq", "choices": selected},
         )
         assert r.json()["passed"] == passed
+
+
+def test_pack_maps_answers_and_explanations(client, monkeypatch):
+    from bagu import packs
+
+    # 固定四次不同的洗牌结果，避免随机撞位导致测试偶尔失败。
+    orders = iter([[1, 3, 0, 2], [3, 2, 1, 0], [2, 0, 3, 1], [1, 0, 2, 3]])
+
+    def permute(order):
+        order[:] = next(orders)
+
+    monkeypatch.setattr(packs, "shuffle", permute)
+    add(client, cards(2))
+    out = client.post("/api/packs/mcq/export", json={"ids": [1, 2]}).json()
+    assert "正确选项的位置要随机" in out["prompt"]
+    pair = mcq_pair()
+    for m in pair:
+        m["explanations"] = list("ABCD")
+    body = {
+        "pack_id": out["packs"][0]["pack_id"],
+        "items": [{"question_id": q["id"], "mcqs": pair} for q in cards(2)],
+    }
+    assert len(client.post("/api/packs/mcq/import", json=body).json()["accepted"]) == 2
+    positions = []
+    for uid in [1, 2]:
+        stored = client.get(f"/api/questions/{uid}/history").json()["choices"]
+        for q in stored:
+            assert q["point_refs"] == [0]
+            assert dict(zip(q["options"], q["explanations"], strict=True)) == dict(
+                zip("甲乙丙丁", "ABCD", strict=True)
+            )
+            expected = {"甲"} if q["type"] == "single" else {"甲", "丙"}
+            assert {q["options"][i] for i in q["answer"]} == expected
+            if q["type"] == "single":
+                positions.append(q["answer"][0])
+    assert positions == [2, 1]
 
 
 def test_sweep_without_packs(client):
@@ -158,7 +195,11 @@ def test_sweep_prefers_mcq_for_each_turn(client):
     s = client.post("/api/sessions", json={"kind": "sweep"}).json()
     assert s["mcq"] and s["goal"] == 2
     assert client.post(f"/api/turns/{s['turn']}/points").status_code == 400
-    answer = {"turn": s["turn"], "mode": "mcq", "choices": [0]}
+    answer = {
+        "turn": s["turn"],
+        "mode": "mcq",
+        "choices": [s["mcq"]["options"].index("甲")],
+    }
     for mode in ("points", "text", "self"):
         body = dict(answer, mode=mode, answer="会")
         assert client.post("/api/attempts", json=body).status_code == 400

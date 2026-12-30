@@ -109,3 +109,30 @@ def test_opening_rotates_by_project_among_eligible_intros():
     assert first({"Polaris": 4}, seen) == "SH-2.1"
     seen[pool[3]["uid"]] = "2026-12-28"
     assert first({"Polaris": 4}, seen) == "Polaris-1.1"
+
+
+def test_each_project_starts_with_its_eligible_intro():
+    pool = [
+        card(1, "Polaris", project=True, freq=80, refs=[{"id": "TX-P01"}]),
+        card(1, "SH", freq=1, refs=[{"id": "ML-BYTE-P01"}]),
+        card(1, "SH", sub=2, freq=10),
+        card(2, "SH", freq=100),
+    ]
+    opts = Options(projects=True)
+    blocks, _ = paper(pool, opts)
+    assert [b["main"]["id"] for b in blocks] == ["Polaris-1.1", "SH-1.1", "SH-2.1"]
+    assert blocks[1]["pool"][0]["id"] == "SH-1.2"
+    blocks, _ = paper(pool, opts, {pool[1]["uid"]: "2026-12-28"})
+    assert len(blocks) == 3
+    assert not any(q["id"] == "SH-1.1" for b in blocks for q in [b["main"], *b["pool"]])
+
+
+def test_recent_p01_uses_another_eligible_intro_before_deep_dive():
+    pool = [
+        card(1, "SH", topic="项目介绍与动机", refs=[{"id": "ML-BYTE-P01"}]),
+        card(1, "SH", sub=2, topic="项目介绍与动机"),
+        card(2, "SH", topic="架构", freq=100),
+    ]
+    blocks, _ = paper(pool, Options(projects=True), {pool[0]["uid"]: "2026-12-28"})
+    assert [b["main"]["id"] for b in blocks] == ["SH-1.2", "SH-2.1"]
+    assert not blocks[0]["pool"]

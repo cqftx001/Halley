@@ -33,6 +33,14 @@
     --danger: #ffaf95;
   }
 }
+code {
+  background: var(--tint);
+  color: var(--dark);
+  border-radius: 4px;
+  padding: 0.08em 0.28em;
+  overflow-wrap: anywhere;
+  font-size: 0.93em;
+}
 h1,
 h2,
 h3,

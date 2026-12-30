@@ -1,6 +1,7 @@
+import { onDismiss } from "./shortcuts";
 import { Mock } from "./Mock";
 import { Stats } from "./Stats";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   HashRouter,
@@ -38,6 +39,12 @@ function App() {
     [message, notify] = useState(""),
     [session, setSession] = useState<Session>(),
     [help, toggle] = useState(false);
+  const shortcuts = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (help && shortcuts.current) {
+      return onDismiss(shortcuts.current, () => toggle(false));
+    }
+  }, [help]);
   async function reload() {
     try {
       const [today, config, cards] = await Promise.all([
@@ -179,23 +186,26 @@ function App() {
           />
         )}
       </main>
-      <button
-        className="help ghost"
-        aria-label="快捷键"
-        onClick={() => toggle(!help)}
-      >
-        ?
-      </button>
-      {help && (
-        <section className="hotkeys">
-          <h3>练习快捷键</h3>
-          <p>T 自己回答　P 显示要点</p>
-          <p>S 自评　M 离线选择题</p>
-          <p>数字键勾选　Enter 提交多选</p>
-          <p>⌘ + Enter 提交回答</p>
-          <p>空格 翻面　→ 下一题</p>
-        </section>
-      )}
+      <div ref={shortcuts}>
+        <button
+          aria-expanded={help}
+          className="help ghost"
+          aria-label="快捷键"
+          onClick={() => toggle(!help)}
+        >
+          ?
+        </button>
+        {help && (
+          <section className="hotkeys">
+            <h3>练习快捷键</h3>
+            <p>T 自己回答　P 显示要点</p>
+            <p>S 自评　M 离线选择题</p>
+            <p>数字键勾选　Enter 提交多选</p>
+            <p>⌘ + Enter 提交回答</p>
+            <p>空格 翻面　→ 下一题</p>
+          </section>
+        )}
+      </div>
     </>
   );
 }

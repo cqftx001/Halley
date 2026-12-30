@@ -1,3 +1,5 @@
+import { inlineCode } from "./inlineCode";
+import { topicLabel } from "./topic";
 import { Voice } from "./Voice";
 import { appendTranscript, initialMode, togglePoint } from "./answer";
 import { PointReview, type PointSet } from "./PointReview";
@@ -210,11 +212,11 @@ export function Exercise({
       </div>
       <progress value={s.answered} max={s.total} />
       <p>
-        {q.topic}　阶段 {q.stage} {s.retry && " · 组末补练"}
+        {topicLabel(q.topic)}　阶段 {q.stage} {s.retry && " · 组末补练"}
         {q.planned && " · 只能讲设计"}
       </p>
       {q.warning && <p>{q.warning}</p>}
-      <h2>{q.title}</h2>
+      <h2>{inlineCode(q.title)}</h2>
       {!result && !flipped && s.kind !== "sweep" && (
         <div className="tabs" role="group" aria-label="回答方式">
           {(
@@ -274,7 +276,7 @@ export function Exercise({
       {mode === "mcq" && m && (
         <>
           <h3>
-            {m.type === "single" ? "单选" : "多选"} · {m.stem}
+            {m.type === "single" ? "单选" : "多选"} · {inlineCode(m.stem)}
           </h3>
           {m.options.map((text, i) => (
             <button

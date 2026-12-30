@@ -11,7 +11,7 @@ from threading import Event, Lock
 
 from fastapi import APIRouter, UploadFile
 
-from .db import connect
+from .db import ROOT, connect
 from .models import settings
 
 MAX_BYTES = 16 * 1024 * 1024
@@ -30,12 +30,18 @@ def binary(name):
     )
 
 
+def models_dir():
+    path = os.environ.get("HALLEY_MODELS") or ROOT / "data" / "models"
+    return Path(path).expanduser().absolute()
+
+
 def model_path(base):
-    return Path(
-        os.environ.get(
-            "HALLEY_WHISPER_MODEL", base / "models" / "ggml-large-v3-turbo.bin"
-        )
-    ).expanduser()
+    path = os.environ.get("HALLEY_WHISPER_MODEL") or base / "ggml-large-v3-turbo.bin"
+    return Path(path).expanduser().absolute()
+
+
+def vad_path(base):
+    return base / "ggml-silero-v5.1.2.bin"
 
 
 def available(base):
@@ -103,7 +109,7 @@ def convert(audio, wav):
 
 def recognize(base, wav, mode="auto"):
     # Separate outputs prevent a failed GPU process from leaking a partial transcript.
-    vad = base / "models" / "ggml-silero-v5.1.2.bin"
+    vad = vad_path(base)
     args = [
         binary("whisper-cli"),
         "-l",
@@ -163,13 +169,19 @@ def transcribe_clip(base, data, mode="auto"):
 
 
 def router(path):
-    base = path.parent
+    base = models_dir()
     api = APIRouter(prefix="/api")
 
     @api.get("/asr")
     def status():
         reason = available(base)
-        return {"ready": not reason, "reason": reason}
+        vad = vad_path(base)
+        return {
+            "ready": not reason,
+            "reason": reason,
+            "model_path": str(model_path(base)),
+            "vad_path": str(vad) if vad.is_file() else None,
+        }
 
     @api.post("/asr")
     def transcribe(audio: UploadFile):
