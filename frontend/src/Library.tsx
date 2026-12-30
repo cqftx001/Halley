@@ -1,3 +1,5 @@
+import { inlineCode } from "./inlineCode";
+import { topicLabel } from "./topic";
 import { canPractice, exportCandidates } from "./study";
 import { useState, useEffect } from "react";
 import { api, download, labels, tiers, type Card, type Props } from "./api";
@@ -32,8 +34,8 @@ function Revisions({ report }: { report: Report }) {
           {report.section_sources.map((group) => (
             <details key={group.id}>
               <summary>
-                {group.id} · {group.topic} · 来源频次 {group.freq} · 原题{" "}
-                {group.refs.length} 条
+                {group.id} · {topicLabel(group.topic)} · 来源频次 {group.freq} ·
+                原题 {group.refs.length} 条
               </summary>
               {group.refs.map((r) => (
                 <p key={r.id}>
@@ -119,7 +121,7 @@ export function ImportPage({ notify, reload, config }: Props) {
         <div className="path">
           {(["interview", "mynotes"] as const).map((k) => (
             <div key={k}>
-              {k === "interview" ? "Interview.md" : "myNotes"}　
+              {k === "interview" ? "Interview.md" : "myNotes"} ·{" "}
               {config[k]
                 ? "本地 · " + config[k]
                 : config[k === "interview" ? "interview_url" : "mynotes_url"] +
@@ -247,7 +249,7 @@ export function Answer({ q, marks = [] }: { q: Card; marks?: string[] }) {
           <summary>追问 {q.follow_ups.length}</summary>
           {q.follow_ups.map((f, i) => (
             <p key={i}>
-              <strong>{f.q}</strong>
+              <strong>{inlineCode(f.q)}</strong>
               <br />
               {f.a}
             </p>
@@ -425,10 +427,10 @@ export function Bank({
             {visible.map((q) => (
               <tr key={q.uid} onClick={() => pick(q)}>
                 <td>
-                  <button className="link">{q.title}</button>
+                  <button className="link">{inlineCode(q.title)}</button>
                   <small>
-                    {q.id} · {q.topic} {q.reference && " · 只读参考"}{" "}
-                    {q.paused ? " · 已停用" : ""}
+                    {q.id} · {topicLabel(q.topic)}{" "}
+                    {q.reference && " · 只读参考"} {q.paused ? " · 已停用" : ""}
                   </small>
                 </td>
                 <td>
@@ -452,7 +454,7 @@ export function Bank({
             <button className="ghost" onClick={() => pick(undefined)}>
               关闭
             </button>
-            <h2>{selected.title}</h2>
+            <h2>{inlineCode(selected.title)}</h2>
             {selected.reference && <p>只读参考，不参加复习或模拟面试。</p>}
             {selected.warning && <p>{selected.warning}</p>}
             <p>
@@ -478,6 +480,23 @@ export function Bank({
     </section>
   );
 }
+export async function exportPack(ids: number[], notify: Props["notify"]) {
+  try {
+    const data = await api<{ packs: { input: unknown[] }[] }>(
+      "packs/mcq/export",
+      {
+        ids,
+      },
+    );
+    const count = data.packs.reduce((sum, pack) => sum + pack.input.length, 0);
+    const name = "halley-mcq.json";
+    download(data, name);
+    notify(`已发起下载 · ${name} · ${count} 题`);
+  } catch (e) {
+    notify((e as Error).message);
+  }
+}
+
 export function Packs({ cards, notify, reload }: Props) {
   const [tier, setTier] = useState("core"),
     [cat, category] = useState(""),
@@ -538,9 +557,10 @@ export function Packs({ cards, notify, reload }: Props) {
         <button
           disabled={!available.length}
           onClick={() =>
-            api("packs/mcq/export", { ids: available.map((q) => q.uid) })
-              .then((data) => download(data, "halley-mcq.json"))
-              .catch((e) => notify(e.message))
+            exportPack(
+              available.map((q) => q.uid),
+              notify,
+            )
           }
         >
           导出生成包 · {available.length} 题
@@ -590,7 +610,7 @@ function History({ uid }: { uid: number }) {
       <p>{msg}</p>
       {hist?.choices.map((c) => (
         <details key={c.id}>
-          <summary>{c.stem}</summary>
+          <summary>{inlineCode(c.stem)}</summary>
           {c.options.map((o, i) => (
             <p key={i}>
               {c.answer.includes(i) ? "✓ " : ""}

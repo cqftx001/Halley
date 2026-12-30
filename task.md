@@ -197,3 +197,19 @@ GPU 回退策略已更新。只有 CPU 重试得到非空转写才在进程内�
 - Qwen4 判分：未验证
 - 原生浏览器：未验证
 - 真人录音：未验证
+
+## 本机验收后的修复
+
+- 新导入的单选和多选题逐题打乱选项，逐项解释和正确下标随之调整，得分点引用不变。生成提示要求随机安排正确选项。已有选择题保持原顺序。
+- Whisper 和 VAD 共用 HALLEY_MODELS，默认读取仓库 data/models，不随 HALLEY_DATA 变化。HALLEY_WHISPER_MODEL 仍可单独指定 Whisper 文件。偏好设置显示模型路径。
+- 练习和题库统一知识点显示名，题干中的成对反引号渲染为行内代码。题源名称和地址用间隔号分开。快捷键面板支持 Esc 和外部点击关闭。发起下载后提示文件名和实际导出题数。
+- 模拟面试题单标明项目名。每个项目优先问符合条件的介绍题，保留项目轮换、层级筛选和七天去重。历史列表和导出文件名按模拟面试累计场次编号，保留旧文件。
+
+### 验证记录（2026-12-29，macOS）
+
+- `ruff check backend scripts` 和 `ruff format --check backend scripts` 通过，42 个文件格式符合要求。
+- `pytest -q --tb=short` 通过 140 项，Starlette TestClient 提示 httpx 弃用。包含控制排列的单选、多选导入及判分回归、模型目录、项目题序和场次编号测试。
+- `npm --prefix frontend test` 通过 26 项，`npm --prefix frontend run build` 通过，有 React Router 的 use client 打包警告。另在独立前端副本执行 `npm ci --offline --no-audit --no-fund` 后重跑测试和构建，均通过。
+- 用 jsdom 和 FastAPI TestClient 检查生产构建。临时数据目录下识别到仓库中的 Whisper 和 VAD，设置页路径正确。面板内点击保留，Esc、外部点击和再次点击开关均可关闭。题源分隔清晰，下载提示显示 halley-mcq.json 和 1 题。
+- 在验收数据库临时副本上，用 509 条题库记录、两组开场历史和 30/45/60 分钟配置生成 200 份题单，未发现同一项目先深挖后介绍。会话 9 对应首次模拟面试，导出为「2026-12-29-综合-面试复盘第1场.md」。原库和原导出未改。
+- 本轮真实 GitHub 题源同步、Qwen4 判分、原生浏览器和真人录音均未验证。

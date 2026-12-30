@@ -1,5 +1,6 @@
 import json
 import uuid
+from random import shuffle
 from typing import Literal
 
 from fastapi import APIRouter
@@ -40,6 +41,19 @@ class Choice(BaseModel):
         if self.point_distractors and self.type != "multiple":
             raise ValueError("原题干扰项仅填写在多选题中")
         return self
+
+
+def shuffled_choice(choice: Choice) -> Choice:
+    # order 的每一项是该位置对应的原下标，得分点编号与选项顺序无关。
+    order = list(range(len(choice.options)))
+    shuffle(order)
+    return choice.model_copy(
+        update={
+            "options": [choice.options[i] for i in order],
+            "explanations": [choice.explanations[i] for i in order],
+            "answer": [new for new, old in enumerate(order) if old in choice.answer],
+        }
+    )
 
 
 class Pair(BaseModel):
@@ -90,7 +104,7 @@ def router(path):
                     }
                 )
             return {
-                "prompt": "每个批次单独输出一个符合 schema 的 JSON，原样返回 pack_id。每题各出一单选和一多选，四个选项和逐项解释，用常见误解作干扰项，所有下标从零开始。另在 multiple 的 point_distractors 中提供 2 到 3 条针对原始 title 的错误要点，每条 text 是独立且有迷惑性的错误陈述，why 说明错因。不要重用正确得分点。只用提供的短答和得分点，中文作答，不补充外部知识。",
+                "prompt": "每个批次单独输出一个符合 schema 的 JSON，原样返回 pack_id。每题各出一单选和一多选，四个选项和逐项解释，用常见误解作干扰项，所有下标从零开始。正确选项的位置要随机。另在 multiple 的 point_distractors 中提供 2 到 3 条针对原始 title 的错误要点，每条 text 是独立且有迷惑性的错误陈述，why 说明错因。不要重用正确得分点。只用提供的短答和得分点，中文作答，不补充外部知识。",
                 "schema": Output.model_json_schema(),
                 "packs": packs,
             }
@@ -147,7 +161,7 @@ def router(path):
                 db.execute("update mcq set retired=1 where uid=?", (uid,))
                 db.executemany(
                     "insert into mcq(uid,body) values(?,?)",
-                    [(uid, m.model_dump_json()) for m in pair.mcqs],
+                    [(uid, shuffled_choice(m).model_dump_json()) for m in pair.mcqs],
                 )
                 accepted.append(code)
                 del manifest[code]

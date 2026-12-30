@@ -44,7 +44,7 @@ uv run bagu
 
 ## 存储与测试
 
-默认数据库位于 data/bagu.db。偏好设置中「备份数据库」会使用 SQLite 在线备份，目标为 data/backups。HALLEY_DATA 可指定隔离的数据目录。测试使用临时目录。
+默认数据库位于 data/bagu.db。偏好设置中「备份数据库」会使用 SQLite 在线备份，目标为 data/backups。HALLEY_DATA 可指定隔离的数据目录。Whisper 和 VAD 独立使用仓库的 data/models 目录，也可通过 HALLEY_MODELS 指定模型目录。HALLEY_WHISPER_MODEL 仍可单独覆盖 Whisper 文件。重启后可在偏好设置查看路径。测试使用临时目录。
 
 ```sh
 uv run pytest -q

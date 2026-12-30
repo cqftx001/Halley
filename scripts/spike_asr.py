@@ -7,7 +7,7 @@ from pathlib import Path
 from time import monotonic
 
 from bagu import asr
-from bagu.db import DATA, dump
+from bagu.db import dump
 
 
 def normalize(text):
@@ -68,17 +68,18 @@ def main():
         if not ref:
             parser.error(f"第 {number} 段原文没有可比较的字符")
         references.append(ref)
-    reason = asr.available(DATA)
+    models = asr.models_dir()
+    reason = asr.available(models)
     if reason:
         parser.error(reason)
     success = True
     for n, path in enumerate(args.clips, 1):
-        row = {"number": n, "mode": args.mode, "model": asr.model_path(DATA).name}
+        row = {"number": n, "mode": args.mode, "model": asr.model_path(models).name}
         start = monotonic()
         try:
             with path.open("rb") as f:
                 data = f.read(asr.MAX_BYTES + 1)
-            result = asr.transcribe_clip(DATA, data, args.mode)
+            result = asr.transcribe_clip(models, data, args.mode)
             text = result.pop("text")
             row.update(result, characters=len(text))
             if references:

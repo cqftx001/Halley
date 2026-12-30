@@ -1,3 +1,4 @@
+import { inlineCode } from "./inlineCode";
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, labels, tiers, type Tier, type Props } from "./api";
@@ -7,6 +8,7 @@ import { Voice } from "./Voice";
 import { appendTranscript } from "./answer";
 
 type HistoryRow = {
+  number: number;
   sid: number;
   day: string;
   company: string;
@@ -205,7 +207,7 @@ function Setup({ config }: Props) {
                 <div>
                   {r.day}　{r.company} · {r.direction}
                   <small>
-                    第 {r.sid} 场 · 已答 {r.count} 轮
+                    第 {r.number} 场 · 已答 {r.count} 轮
                   </small>
                 </div>
                 <a href={"#/mock/" + r.sid}>查看报告 →</a>
@@ -231,7 +233,7 @@ function Turn({ r, report = false }: { r: Round; report?: boolean }) {
         第 {r.index + 1} 题　{r.depth ? "追问 " + r.depth : "主问题"} ·{" "}
         {topicLabel(r.topic)}
       </small>
-      <b>{r.title}</b>
+      <b>{inlineCode(r.title)}</b>
       <div className="prose spoken">{r.answer || "未填写"}</div>
       <details open={!report}>
         <summary>
@@ -346,7 +348,9 @@ function Report({
           </div>
         ))}
         {summary.weak.length > 0 && (
-          <p className="row">待加强　{summary.weak.map(topicLabel).join("、")}</p>
+          <p className="row">
+            待加强　{summary.weak.map(topicLabel).join("、")}
+          </p>
         )}
         <div className="row">
           {summary.total > summary.passed && !review && (
@@ -493,7 +497,7 @@ function Room({ id, reload }: { id: string; reload: () => void }) {
               {s.depth ? "追问 " + s.depth : "主问题"}
               {q.planned ? " · 计划中" : ""}
             </small>
-            <h2>{q.title}</h2>
+            <h2>{inlineCode(q.title)}</h2>
             <textarea
               aria-label="我的回答"
               maxLength={16000}

@@ -1,3 +1,4 @@
+import { inlineCode } from "./inlineCode";
 import { useState, useEffect } from "react";
 import { api, labels, tiers, type Tier, type Card } from "./api";
 import { rate, type WeakTopic } from "./study";
@@ -190,7 +191,7 @@ export function Stats({ cards, start }: { cards: Card[] } & Drill) {
             q && (
               <div className="between stat-line" key={id}>
                 <div>
-                  <b>{q.title}</b>
+                  <b>{inlineCode(q.title)}</b>
                   <small>
                     {q.id} · L{q.level} · 最近排期作答
                     {q.last_pass ? "通过" : "未通过"}

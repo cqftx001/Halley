@@ -53,6 +53,15 @@ def finish(s):
         s["ended"] = min(clock(), s["deadline"])
 
 
+def paper_topic(q):
+    project = category(q)
+    # 旧面试快照没有 project 字段，沿用题库中已有的项目简称。
+    if not q.get("project", project in {"SH", "Polaris"}):
+        return q["topic"]
+    name = "Aquarius" if project == "SH" else project
+    return f"{name} · {q['topic']}"
+
+
 def view(s):
     now = clock()
     ended = s["ended"] or (s["deadline"] if now >= s["deadline"] else None)
@@ -66,7 +75,7 @@ def view(s):
             k: s[k]
             for k in ("sid", "day", "options", "history", "notices", "index", "depth")
         },
-        "topics": [b["main"]["topic"] for b in s["blocks"]],
+        "topics": [paper_topic(b["main"]) for b in s["blocks"]],
         "current": prompt,
         "remaining": 0 if ended else s["deadline"] - now,
         "elapsed": (ended or now) - s["started"],
@@ -296,7 +305,8 @@ def router(path):
                 dict(row)
                 for row in db.execute(
                     """
-                select m.sid,s.day,json_extract(state,'$.options.company') as company,
+                select m.sid, row_number() over (order by m.sid) as number,
+                s.day,json_extract(state,'$.options.company') as company,
                 json_extract(state,'$.options.direction') as direction,
                 json_array_length(state,'$.history') as count,
                 ended is not null or deadline<=? as finished
